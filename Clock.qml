@@ -15,6 +15,7 @@ Rectangle {
     readonly property bool digital: style !== "round"
     property color lit: stone ? "#a3cc5c" : "#96ff46"
     property color dim: stone ? "#2b3128" : "#20251f"
+    property color sand: "#c9924e"  // the beach lines
     readonly property real dial: Math.min(width, height) * 0.42
     // Beside the round face the tide needs a wide screen; under the digits there is always room.
     readonly property bool wide: tides.visible && (digital || width > 3.6 * dial)
@@ -49,15 +50,23 @@ Rectangle {
             RoundClock { now: face.now; look: face.look; stone: face.stone; lit: face.lit; dim: face.dim; dial: face.dial }
         }
 
-        // The second thing to see: how long until the beach is good, or how long it still is.
-        Text {
+        // The second thing to see, in sand instead of green: how long until the beach is good, or how long it still is, and from when to when.
+        Column {
             id: beach
-            visible: face.wide && text !== ""
-            text: tides.beachLine
-            color: face.lit; opacity: 0.8
-            font.family: "Liberation Serif"; font.bold: true; font.pixelSize: face.digital ? clock.height * 0.19 : face.dial * 0.09
-            x: face.digital ? clock.x + clock.width - width : tides.x + (tides.width - width) / 2
-            y: face.digital ? clock.y + clock.height + face.dial * 0.12 : tides.y + tides.height + face.dial * 0.1
+            visible: face.wide && tides.beachLine !== ""
+            width: face.digital ? face.width - 2 * (face.driftX + face.edge) : tides.width
+            x: face.digital ? clock.x + clock.width - width : tides.x
+            y: face.digital ? clock.y + clock.height + face.dial * 0.10 : tides.y + tides.height + face.dial * 0.08
+            readonly property real letters: face.digital ? clock.height * 0.18 : face.dial * 0.09
+            component Line: Text {
+                width: parent.width
+                horizontalAlignment: face.digital ? Text.AlignRight : Text.AlignHCenter
+                fontSizeMode: Text.HorizontalFit; minimumPixelSize: 8
+                color: face.sand
+                font.family: "Liberation Serif"; font.bold: true
+            }
+            Line { text: tides.beachLine; font.pixelSize: beach.letters }
+            Line { text: tides.beachTime; font.pixelSize: beach.letters * 0.8; opacity: 0.8 }
         }
 
         Tides {

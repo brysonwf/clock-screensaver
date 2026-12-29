@@ -22,7 +22,7 @@ Lock the screen (Meta+L) to see it. `./install.sh back` returns to the standard 
 
     ./tides.sh STATION && ./install.sh
 
-shows how long it is until the beach is good, and small in the corner water that rises and sinks with the tide.
+shows how long it is until the beach is good and from when to when, in the color of sand, and small in the corner water that rises and sinks with the tide.
 STATION is the number of a
 [NOAA tide station](https://tidesandcurrents.noaa.gov/tide_predictions.html). The times up to the end of next year are fetched once; the clock itself never goes online.
 Good beach time is daylight from 2.5 hours before low tide until 1.5 hours after

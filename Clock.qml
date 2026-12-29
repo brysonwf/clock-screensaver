@@ -85,4 +85,14 @@ Rectangle {
     Hand { source: "glass/minute.png"; turn: face.minutes * 6 }
     Hand { source: "glass/second.png"; turn: face.now.getSeconds() * 6 }
     Glass { source: "glass/hub.png"; anchors.centerIn: parent }
+
+    // Tides stand in the empty space left of the dial, when there is room and tides.sh has been run.
+    Tides {
+        readonly property real room: (face.width - 2 * face.dial) / 2
+        now: face.now; lit: face.lit; dim: face.dim; unit: face.dial
+        width: face.dial * 0.62
+        x: (room - width) / 2
+        anchors.verticalCenter: parent.verticalCenter
+        opacity: room > width * 1.15 ? 1 : 0
+    }
 }

@@ -1,11 +1,11 @@
 # Clock screensaver
 
-An old clock face for the KDE Plasma lock screen. It is mostly black: only the hands, the current hour and the minutes glow, like uranium glass.
+An old clock face for the KDE Plasma lock screen. It is mostly black: only the hands, the current hour and the minutes stand out, in grainy old watch paint on dark stone.
 
-![The clock at 8:14](screenshot.png)
+![The clock and an example tide](screenshot.png)
 
 - Sixty small segments around the dial glow softly, brightest near the minute hand.
-- Hands and hour figures are 3D pictures: tinted glass that glows from inside, set in metal frames.
+- Hands and hour figures are 3D pictures: watch paint in thin metal frames, or tinted glass that glows from inside.
 - Locking, the password field and unlocking stay KDE's own. This is a wallpaper for the lock screen, not a new lock.
 
 ## Install
@@ -28,12 +28,12 @@ shows water left of the dial that rises and sinks with the tide, under the time 
 
 ## Change it
 
-Colors are at the top of `Clock.qml` (`lit` and `dim`). To see a change without installing it (needs `python3-pyqt5.qtquick` and `xvfb`):
+Look and colors are at the top of `Clock.qml`. To see a change without installing it (needs `python3-pyqt5.qtquick` and `xvfb`):
 
     QT_QPA_PLATFORM=xcb xvfb-run -s "-screen 0 1920x1080x24" ./preview.py out.png
 
-The glass pictures in `glass/` come from Blender: `render/glass.py` draws them, `render/looks.py` draws all four looks (steel, smoked, uranium, brass) to compare.
-Copy the pictures of another look into `glass/` to use it.
+Two looks are ready in `looks/`: `lume` (grainy old watch paint on dark stone) and `uranium` (glowing glass). Choose with `look` at the top of `Clock.qml`.
+Blender draws them: `render/glass.py` one look, `render/looks.py` several to compare (also steel, smoked, brass, granite, jade).
 
 The desktop can use it too: right-click the desktop, Configure Desktop and Wallpaper, "Glow clock".
 

@@ -8,7 +8,7 @@ if [ "${1:-}" = back ]; then
   "${rc[@]}" --group Greeter --group LnF --group General --key alwaysShowClock --delete
   rm -rf "$to"; echo "standard lock screen again"; exit 0
 fi
-rm -rf "$to"; mkdir -p "$to"; cp -r "$here/plugin/." "$to/"; cp -r "$here/Clock.qml" "$here/Tides.qml" "$here/tides.js" "$here/glass" "$to/contents/ui/"
+rm -rf "$to"; mkdir -p "$to"; cp -r "$here/plugin/." "$to/"; cp -r "$here/Clock.qml" "$here/Tides.qml" "$here/tides.js" "$here/looks" "$to/contents/ui/"
 if [ -f ~/.config/clock-screensaver/tides.js ]; then cp ~/.config/clock-screensaver/tides.js "$to/contents/ui/"; fi
 "${rc[@]}" --group Greeter --key WallpaperPlugin glowclock
 "${rc[@]}" --group Greeter --group LnF --group General --key alwaysShowClock --type bool false   # KDE's own clock would lie on top of ours

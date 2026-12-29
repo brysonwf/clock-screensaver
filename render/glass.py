@@ -127,6 +127,7 @@ def surfaces():
         return {
             "metal": surface("steel", "ShaderNodeBsdfAnisotropic", Color=(*METAL, 1), Roughness=0.22),
             "stone": stone("stone", DARK, LIGHT, SHINE, POWER, 170),
+            "pool": stone("pool", DARK, LIGHT, SHINE, POWER, 110, 0),
             "slab": stone("slab", (0.004, 0.005, 0.004), (0.050, 0.058, 0.048), SHINE, 0.0, 60, 0),
         }
     return {
@@ -269,6 +270,7 @@ def main():
     }
     if LOOK in STONES:
         parts["dial"] = (lambda: [("slab", solid(Point(0, 0).buffer(1.05, 256), 0.012, 0.01, -0.06))], (-1.1, -1.1, 1.1, 1.1))
+        parts["water"] = (lambda: [("pool", solid(Point(0, 0).buffer(1.5, 8), 0.001, 0.01))], (-0.6, -0.5, 0.6, 0.5))
     for number in range(1, 13):
         parts[str(number)] = (lambda text=str(number): inlay(figure(text), 0.0022, 0.0022, 0.0014), FIGURE_BOX)
     for name, (make, box) in parts.items():

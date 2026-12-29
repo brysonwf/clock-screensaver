@@ -7,6 +7,7 @@ Item {
     property date now
     property color lit
     property real unit: 100
+    property string texture: ""     // a picture of what the water is made of; plain color without
     readonly property int minute: Math.floor(now.getTime() / 60000)
     readonly property int next: {
         for (var i = 0; i < Table.list.length; i++)
@@ -56,6 +57,9 @@ Item {
         width: parent.width
         height: tides.unit * 0.85
         readonly property real level: tides.level
+        readonly property string stuff: tides.texture === "" ? "" : Qt.resolvedUrl(tides.texture)
+        Component.onCompleted: if (stuff !== "") loadImage(stuff)
+        onImageLoaded: requestPaint()
         onLevelChanged: requestPaint()
         onWidthChanged: requestPaint()
         onHeightChanged: requestPaint()
@@ -74,6 +78,21 @@ Item {
             var deep = ctx.createLinearGradient(0, y, 0, height)
             deep.addColorStop(0, Qt.rgba(tides.lit.r * 0.42, tides.lit.g * 0.42, tides.lit.b * 0.42, strength))
             deep.addColorStop(1, Qt.rgba(tides.lit.r * 0.05, tides.lit.g * 0.07, tides.lit.b * 0.05, strength))
+            if (stuff !== "" && isImageLoaded(stuff)) {
+                ctx.save()
+                ctx.clip()
+                ctx.globalAlpha = strength
+                ctx.drawImage(stuff, 0, height - width / 1.2, width, width / 1.2)
+                ctx.globalAlpha = 1
+                deep = ctx.createLinearGradient(0, y, 0, height)     // light from above, dark at the bottom
+                deep.addColorStop(0, "rgba(0,0,0,0.10)")
+                deep.addColorStop(0.05, "rgba(0,0,0,0.38)")
+                deep.addColorStop(1, "rgba(0,0,0,0.90)")
+                ctx.fillStyle = deep
+                ctx.fillRect(0, 0, width, height)
+                ctx.restore()
+                return
+            }
             ctx.fillStyle = deep
             ctx.fill()
         }

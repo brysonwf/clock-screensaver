@@ -6,8 +6,11 @@ Rectangle {
     id: face
     color: "black"
     property date now: new Date()
-    property color lit: "#96ff46"
-    property color dim: "#20251f"
+    // The folder in looks/ with the pictures. Stone looks bring a dial and hardly glow.
+    property string look: "lume"
+    readonly property bool stone: look !== "uranium"
+    property color lit: stone ? "#a3cc5c" : "#96ff46"
+    property color dim: stone ? "#2b3128" : "#20251f"
     readonly property real dial: Math.min(width, height) * 0.42
     // With tides on the left the clock stands on the right; alone it is in the middle. A narrow screen has room for the clock only.
     readonly property bool wide: tides.visible && width > 3.6 * dial
@@ -32,6 +35,8 @@ Rectangle {
         y: face.height / 2 - pivot
         transform: Rotation { origin.x: width / 2; origin.y: pivot; angle: turn }
     }
+
+    Glass { visible: face.stone; source: face.stone ? "looks/" + face.look + "/dial.png" : ""; x: face.middle - width / 2; y: (face.height - height) / 2 }
 
     // The glow is costly to draw, so the dial is painted once a minute only; the hands are turned, not painted.
     Canvas {
@@ -58,7 +63,7 @@ Rectangle {
                 ctx.globalAlpha = 0.24 + 0.76 * Math.exp(-Math.pow(away / 2.6, 2))
                 ctx.fillStyle = face.lit
                 ctx.shadowColor = face.lit
-                ctx.shadowBlur = r * 0.05
+                ctx.shadowBlur = r * (face.stone ? 0.012 : 0.05)
                 ctx.fillRect(-r * 0.010, -r, r * 0.020, r * (i % 5 === 0 ? 0.055 : 0.032))
                 ctx.restore()
             }
@@ -67,7 +72,7 @@ Rectangle {
                 var on = k === Math.floor(m / 5)
                 ctx.fillStyle = on ? face.lit : face.dim
                 ctx.shadowColor = on ? face.lit : "transparent"
-                ctx.shadowBlur = on ? r * 0.04 : 0
+                ctx.shadowBlur = on ? r * (face.stone ? 0.012 : 0.04) : 0
                 ctx.font = Math.round(r * 0.07) + "px 'Hack'"
                 ctx.fillText(k === 0 ? "60" : String(k * 5), x * 0.885, y * 0.885)
                 if (k === face.hours) continue
@@ -82,18 +87,18 @@ Rectangle {
 
     Glass {
         readonly property real way: face.hours * Math.PI / 6
-        source: "glass/" + (face.hours === 0 ? 12 : face.hours) + ".png"
+        source: "looks/" + face.look + "/" + (face.hours === 0 ? 12 : face.hours) + ".png"
         x: face.middle + Math.sin(way) * face.dial * 0.695 - width / 2
         y: face.height / 2 - Math.cos(way) * face.dial * 0.695 - height / 2
     }
-    Hand { source: "glass/hour.png"; turn: face.hours * 30 + face.minutes / 2 }
-    Hand { source: "glass/minute.png"; turn: face.minutes * 6 }
-    Hand { source: "glass/second.png"; turn: face.now.getSeconds() * 6 }
-    Glass { source: "glass/hub.png"; x: face.middle - width / 2; y: (face.height - height) / 2 }
+    Hand { source: "looks/" + face.look + "/hour.png"; turn: face.hours * 30 + face.minutes / 2 }
+    Hand { source: "looks/" + face.look + "/minute.png"; turn: face.minutes * 6 }
+    Hand { source: "looks/" + face.look + "/second.png"; turn: face.now.getSeconds() * 6 }
+    Glass { source: "looks/" + face.look + "/hub.png"; x: face.middle - width / 2; y: (face.height - height) / 2 }
 
     Tides {
         id: tides
-        now: face.now; lit: face.lit; unit: face.dial * 1.25
+        now: face.now; lit: face.lit; texture: face.stone ? "looks/" + face.look + "/water.png" : ""; unit: face.dial * 1.25
         width: face.dial * 1.0
         x: (face.middle - face.dial - width) / 2
         anchors.verticalCenter: parent.verticalCenter

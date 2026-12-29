@@ -7,16 +7,14 @@ import "coast-shader.js" as Shader
 Item {
     id: coast
     property var scene              // shore-scene.js: line and beach
-    property real light: 1          // of the good time
     property var lift: [0, 0]       // the swell, in heights of the screen
     property real unit: 100
     property real seconds: 0
-    property int loop: 0            // seconds after which a film repeats; 0 = the real thing
     property bool works: false      // set by the trial below
     readonly property string look: Shader.source
     readonly property var wash: Life.wash(seconds)
-    readonly property real pan: Life.pan(seconds, loop)
-    readonly property var flow: Life.flow(seconds, loop)
+    readonly property real pan: Life.pan(seconds)
+    readonly property var flow: Life.flow(seconds)
 
     // The line as one row of colors, for the shader.
     Canvas {
@@ -59,9 +57,9 @@ Item {
         property vector2d change: Qt.vector2d(coast.flow[4], coast.flow[5])
         property real here: coast.scene.dot.x / coast.unit
         property vector2d lift: Qt.vector2d(coast.lift[0] * coast.height / coast.unit, coast.lift[1] * coast.height / coast.unit)
-        property vector3d beach: coast.scene.beach ? Qt.vector3d(coast.scene.beach[0] / coast.unit, coast.scene.beach[1] / coast.unit, coast.light) : Qt.vector3d(-90, -80, 0)
-        property vector2d running: coast.scene.running ? Qt.vector2d(coast.scene.running[0] / coast.unit, coast.scene.running[1] / coast.unit) : Qt.vector2d(-90, -80)
-        property vector2d wash: Qt.vector2d(coast.wash[0], coast.wash[1])
+        readonly property var good: coast.scene.beaches.concat([[-99999, -99000], [-99999, -99000]])
+        property vector4d beach: Qt.vector4d(good[0][0] / coast.unit, good[0][1] / coast.unit, good[1][0] / coast.unit, good[1][1] / coast.unit)
+        property vector3d wash: Qt.vector3d(coast.wash[0], coast.wash[1], coast.wash[2])
     }
 
     Water { visible: coast.works; anchors.fill: parent }
@@ -92,14 +90,17 @@ Item {
     // The crab walks on the good stretch of sand and glides along with it.
     Item {
         id: crab
-        readonly property var sand: coast.scene.beach ? [Math.max(coast.width * 0.06, coast.scene.beach[0], coast.scene.time.side === "above" ? coast.scene.time.x + coast.scene.time.wide : 0), Math.min(coast.width * 0.94, coast.scene.beach[1])] : null
+        readonly property var sand: {
+            var good = coast.scene.beaches.map(function(b) { return [Math.max(coast.width * 0.06, b[0]), Math.min(coast.width * 0.94, b[1])] })
+            return good.filter(function(b) { return b[1] - b[0] > 2.4 * crab.width })[0] || null
+        }
         readonly property real room: sand ? (sand[1] - sand[0]) * 0.8 / width : 0
-        readonly property var now: room > 1.8 ? Life.crab(coast.seconds, room, coast.loop) : null
+        readonly property var now: room > 1.8 ? Life.crab(coast.seconds, room) : null
         readonly property real middle: now ? (sand[0] + sand[1]) / 2 + (now.place - 0.5) * (room - 1.3) * width : 0
         visible: coast.works && now !== null
-        width: coast.unit * 0.17; height: width * 0.625
-        x: middle - width / 2 - (now ? (coast.pan - Life.pan(coast.seconds - now.since + 13, coast.loop)) * coast.unit : 0)
-        y: now ? coast.scene.line.y(middle) - coast.unit * 0.66 - height / 2 : 0
+        width: coast.unit * 0.27; height: width * 0.625
+        x: middle - width / 2 - (now ? Life.glided(now.since - 13) * coast.unit : 0)
+        y: now ? coast.scene.line.y(middle) - coast.unit * 0.72 - height / 2 : 0
         opacity: now ? now.up : 0
         clip: true
         Image {

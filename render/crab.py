@@ -124,7 +124,7 @@ def main():
     row = Image.new("RGBA", (WIDE * STEPS, HIGH))
     for n in range(STEPS):
         row.paste(picture(n / STEPS, samples), (n * WIDE, 0))
-    row.resize((row.width // 2, row.height // 2), Image.LANCZOS).save(os.path.join(sys.argv[1], "crab.png"), optimize=True)
+    row.save(os.path.join(sys.argv[1], "crab.png"), optimize=True)
     print("saved crab.png", np.asarray(row).max())
 
 

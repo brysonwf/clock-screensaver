@@ -12,8 +12,9 @@ from PIL import Image
 
 from coast import Ground, sand, set_up
 
-LONG, HIGH = 16.0, 1.6          # size of the strip; 2 units are one tile of sand
-WALK = 5.2                      # where the walkway lies, from the middle
+LONG, HIGH = 8.0, 1.6          # size of the strip; 2 units are one tile of sand
+WALK = 1.2                      # where the walkway lies, from the middle
+END = -0.12                     # nothing stands below this line, seen from the middle: the test in test-rules.js relies on it
 
 
 def paint(name, color, rough=0.8, speckle=0.0):
@@ -34,15 +35,15 @@ def paint(name, color, rough=0.8, speckle=0.0):
 def rise(x, y):
     """Height of the dunes: a ridge along the upper edge, uneven, open at the walkway."""
     turn = 2 * math.pi * x / LONG
-    foot = -0.05 + 0.20 * math.sin(3 * turn + 1) + 0.12 * math.sin(7 * turn + 2) + 0.07 * math.sin(13 * turn)
+    foot = -0.07 + 0.09 * math.sin(2 * turn + 1) + 0.06 * math.sin(3 * turn + 2) + 0.04 * math.sin(7 * turn)
     up = np.clip((y - foot) / 0.75, 0, 1)
-    lumps = 0.75 + 0.25 * np.sin(9 * turn + 5 * y) * np.cos(5 * turn - 4 * y + 1)
+    lumps = 0.75 + 0.25 * np.sin(5 * turn + 5 * y) * np.cos(2 * turn - 4 * y + 1)
     path = 1 - 0.85 * np.exp(-((x - WALK) / 0.30) ** 2)
     return 0.42 * up * up * (3 - 2 * up) * lumps * path
 
 
 def hills(material):
-    nx, ny = 800, 90
+    nx, ny = 800, 140
     xs, ys = np.linspace(-LONG / 2 - 1, LONG / 2 + 1, nx), np.linspace(-HIGH / 2 - 0.6, HIGH / 2 + 0.6, ny)
     spots = [(x, y, float(rise(x, y))) for y in ys for x in xs]
     faces = [(j * nx + i, j * nx + i + 1, (j + 1) * nx + i + 1, (j + 1) * nx + i) for j in range(ny - 1) for i in range(nx - 1)]
@@ -80,7 +81,10 @@ def grass(rng, count):
         high = float(rise(x, y))
         if high < 0.05 or rng.random() > high * 3.2 or abs(x - WALK) < 0.24:
             continue
-        size, turn, mesh = rng.uniform(0.6, 1.25), rng.uniform(0, 6.28), kinds[rng.integers(len(kinds))]
+        size = rng.uniform(0.6, 1.25)
+        if y - 0.24 * size < END:                           # its longest blade would reach too far down
+            continue
+        turn, mesh = rng.uniform(0, 6.28), kinds[rng.integers(len(kinds))]
         for shift in (-LONG, 0, LONG):                      # again beyond both ends, so that nothing is cut there
             if abs(x + shift) < LONG / 2 + 0.6:
                 thing = bpy.data.objects.new("tuft", mesh)
@@ -97,21 +101,21 @@ def box(place, size, material, turn=0.0):
 
 def walkway(rng):
     wood, post = paint("wood", (0.30, 0.25, 0.20), 0.8, 0.30), paint("post", (0.24, 0.20, 0.16), 0.8, 0.2)
-    bottom, step = -0.30, 0.052
+    bottom, step = END + 0.03, 0.052
     for n in range(int((HIGH / 2 + 0.3 - bottom) / step)):
         y = bottom + n * step
-        box((WALK + rng.normal(0, 0.004), y, 0.10 + 0.10 * max(0, min(1, y + 0.3))), (0.30, 0.042, 0.02), wood, rng.normal(0, 0.012))
+        box((WALK + rng.normal(0, 0.004), y, 0.10 + 0.10 * max(0, min(1, y - bottom))), (0.30, 0.042, 0.02), wood, rng.normal(0, 0.012))
     for side in (-1, 1):
         for n in range(6):
             box((WALK + side * 0.165, bottom + 0.05 + n * 0.24, 0.16), (0.026, 0.026, 0.34), post)
         box((WALK + side * 0.165, bottom + 0.65, 0.33), (0.018, 1.30, 0.018), post)
         for n in range(26):                                 # sand fence along the foot of the dunes, a little out of line
             x = WALK + side * (0.24 + n * 0.050)
-            box((x, bottom + 0.06 + 0.05 * math.sin(n * 0.35 + side), 0.09), (0.016, 0.008, 0.18), post, rng.normal(0, 0.2))
+            box((x, bottom + 0.06 + 0.05 * math.sin(n * 0.35 + side), 0.06), (0.016, 0.008, 0.12), post, rng.normal(0, 0.2))
 
 
 def main():
-    samples, pixels, tufts = (int(v) for v in (sys.argv[2:5] if len(sys.argv) > 4 else (64, 256, 2600)))
+    samples, pixels, tufts = (int(v) for v in (sys.argv[2:5] if len(sys.argv) > 4 else (96, 512, 1300)))
     scene, plane = set_up(samples, pixels)
     bpy.data.objects.remove(plane)
     scene.render.resolution_x, scene.render.resolution_y = round(LONG * pixels), round(HIGH * pixels)

@@ -9,7 +9,7 @@ from PIL import Image
 from scipy.ndimage import gaussian_filter
 from scipy.spatial import cKDTree
 
-SIZE = 256
+SIZE = 512
 
 
 def cells(rng, count):
@@ -27,13 +27,13 @@ def even(picture):
 
 def main():
     rng = np.random.default_rng(4)
-    lace = np.exp(-cells(rng, 420) / 1.6) * 0.65 + np.exp(-cells(rng, 90) / 2.6) * 0.6
-    lace *= 0.35 + 0.65 * even(gaussian_filter(rng.random((SIZE, SIZE)), 9, mode="wrap"))
-    slow = even(gaussian_filter(rng.random((SIZE, SIZE)), 20, mode="wrap"))
+    lace = np.exp(-cells(rng, 420) / 2.8) * 0.65 + np.exp(-cells(rng, 90) / 4.6) * 0.6
+    lace *= 0.35 + 0.65 * even(gaussian_filter(rng.random((SIZE, SIZE)), 18, mode="wrap"))
+    slow = even(gaussian_filter(rng.random((SIZE, SIZE)), 40, mode="wrap"))
     specks = np.zeros((SIZE, SIZE))
     for y, x in rng.integers(0, SIZE, (150, 2)):
         specks[y, x] = rng.uniform(0.35, 1)
-    specks = gaussian_filter(specks, 0.9, mode="wrap") * 5.0 + gaussian_filter(specks, 3.0, mode="wrap") * 9
+    specks = gaussian_filter(specks, 1.5, mode="wrap") * 14 + gaussian_filter(specks, 5.0, mode="wrap") * 25
     packed = np.dstack([np.clip(v, 0, 1) for v in (lace, slow, specks)])
     Image.fromarray((packed * 255).astype(np.uint8)).save(os.path.join(sys.argv[1], "foam.png"), optimize=True)
     y, x = (np.mgrid[0:64, 0:64] - 31.5) / 32

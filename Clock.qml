@@ -9,7 +9,6 @@ Rectangle {
     // The camera glides along the beach, the water washes, a crab walks by. false = a still picture that costs nothing.
     property bool moving: true
     property real seconds: 0        // the time of the movement
-    property int loop: 0            // for a film that repeats after so many seconds
     property bool live: true        // false: the time stands still, for a picture
     // "shore", "digital" or "round". Without a tide table "shore" shows the large digits.
     property string style: "shore"
@@ -47,8 +46,8 @@ Rectangle {
         active: face.shore
         anchors.fill: parent
         sourceComponent: Shore {
-            place: table.place; now: face.now; travel: face.travel; letters: "M PLUS 1 Medium"
-            seconds: face.seconds; moving: face.moving; loop: face.loop
+            place: table.place; now: face.now; travel: face.travel; letters: "M PLUS 1"
+            seconds: face.seconds; moving: face.moving
         }
     }
 

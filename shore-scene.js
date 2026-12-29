@@ -3,31 +3,28 @@
 .pragma library
 .import "tide-rules.js" as Rules
 
-var BACK = 0.12, FRONT = 0.11       // free part of the width before now and after the good time
-var LEAST = 180, MOST = 660         // minutes on the screen
-var SAND = "#f0b878", BLUE = "#3d8bf0"
+var BACK = 0.10, HOURS = 8.5         // where now stands across the screen, and how many hours are on it: always the same, nothing zooms
+var TOP = 0.305, BOTTOM = 0.80      // where the highest and lowest tide of the year lie: dunes and fence stay dry, the time fits below
+var SAND = "#f0b878", CALM = "#d3a26c", LIGHT = "#ffe2b4", BLUE = "#3d8bf0"
 
-// What to say now. travel: minutes to the beach. words: from the long form to the short one.
+// What to say now. travel: minutes to the beach. words: the long form, then the short one.
 function plan(place, minute, travel) {
-    var beach = Rules.nextBeach(place, minute), running = Rules.beaches(place, minute, minute + 1).filter(function(b) { return b[0] <= minute })[0] || null
-    if (!beach) return { beach: null, running: running, leave: 0, state: "none", words: [], span: 480 }
-    var leave = beach[0] - travel, span = Math.max(LEAST, Math.min(MOST, (beach[1] - minute) / (1 - BACK - FRONT))), day = Rules.day(place, beach[0], minute)
-    var state = minute < leave ? "before" : "now", left = leave - minute
-    var long = Rules.span(left), short = long.replace(/ hours?/, " h").replace(/ minutes?/, " min").replace(" and", ""), words
-    if (state === "before" && day && beach[0] - minute > span * (1 - BACK)) {
-        state = "far"
-        words = ["Best beach time " + day + " at " + Rules.clock(place, beach[0]), "Beach " + day + " at " + Rules.clock(place, beach[0])]
-    } else if (state === "before") words = [(travel ? "Leave in " : "Beach in ") + long, (travel ? "Leave in " : "Beach in ") + short]
-    else words = [travel ? "Leave now" : "Best time now"]
-    return { beach: beach, running: running, leave: leave, state: state, words: words, span: span }
+    var beach = Rules.nextBeach(place, minute)
+    if (!beach) return { beach: null, leave: 0, waits: false, words: [] }
+    var leave = beach[0] - travel
+    if (minute >= leave) return { beach: beach, leave: leave, waits: false, words: [travel ? "Leave now" : "Best time now"] }
+    var long = (travel ? "Leave in " : "Beach in ") + Rules.span(leave - minute).replace(" and", "")
+    return { beach: beach, leave: leave, waits: true, words: [long, long.replace(/ hours?/, " h").replace(/ minutes?/, " min")] }
 }
 
-// The waterline. minute may have a fraction; W, H = the screen.
-function line(place, minute, span, W, H) {
-    var first = minute - BACK * span, level = Rules.levels(place, first - 600), top = 0.17 * H, bottom = 0.79 * H
-    var x = function(m) { return (m - first) / span * W }
-    var y = function(px) { var share = level(first + px / W * span); return share < 0 ? (top + bottom) / 2 : bottom - (bottom - top) * share }
-    return { x: x, y: y, W: W, H: H, minute: minute }
+// The waterline: at the dot stands now. minute may have a fraction; W, H = the screen. The height is the same all year.
+function line(place, minute, W, H) {
+    var span = HOURS * 60, first = minute - BACK * span, level = Rules.levels(place, first - 600), top = TOP * H, bottom = BOTTOM * H
+    return {
+        x: function(m) { return (m - first) / span * W },
+        y: function(px) { var share = level(first + px / W * span); return share < 0 ? (top + bottom) / 2 : bottom - (bottom - top) * share },
+        W: W, H: H, minute: minute, first: first, last: first + span
+    }
 }
 
 // A way beside the line at a constant distance, measured along itself: letters on it neither open up nor collide.
@@ -64,92 +61,62 @@ function bend(way, text, size, start, measure, color) {
     return { letters: letters, size: size, color: color, from: start, to: start + before }
 }
 
-// Everything with its place. measure(text, size) = width. side: where the time stood last, "above" or "below".
-// The time always stands in full; when room is short, the sentence gets smaller first.
-function layout(place, plan, line, measure, side) {
-    var out, caps = [[1, 132], [1, 104], [1, 80], [0.88, 80], [0.76, 62], [0.6, 48]]
-    for (var i = 0; i < caps.length; i++) {
-        out = attempt(place, plan, line, measure, side, caps[i][0], caps[i][1])
-        if (out.time.fits) break
-    }
-    return out
-}
-
-function attempt(place, plan, line, measure, side, clockSize, cap) {
-    var u = line.H / 1080, gap = 40 * u, dot = { x: line.x(line.minute) }, out = { runs: [], dot: dot, line: line, beach: null, running: null, mark: null }
-    var right = line.W * 0.95 - 20 * u, on = function(away, size) { return trail(line, away + 0.36 * size) }
+// Everything with its place. measure(text, size) = width. Sand-colored words stand in the sand, the time stands in the water.
+function layout(place, plan, line, measure) {
+    var u = line.H / 1080, dot = { x: line.x(line.minute) }, right = line.W * 0.95 - 20 * u
+    var out = { runs: [], dot: dot, line: line, mark: null, beaches: Rules.beaches(place, line.first, line.last).map(function(b) { return [line.x(b[0]), line.x(b[1])] }) }
     dot.y = line.y(dot.x)
-    if (plan.beach) out.beach = [line.x(plan.beach[0]), line.x(plan.beach[1])]
-    if (plan.running) out.running = [line.x(plan.running[0]), line.x(plan.running[1])]
-    var tier = plan.words.length ? sentence(plan, line, out, measure, u, gap, right, on, cap * u) : gap
-    if (plan.beach && out.beach[0] < right - 60 * u) goodTime(place, plan, out, measure, u, tier, right, on)
-    out.time = clockSpot(Rules.clock(place, Math.floor(line.minute)), line, out, u, side, clockSize)
+    if (plan.beach) {
+        var way = trail(line, 88 * u), mark = way.farAt(line.x(plan.leave)), said = sentence(plan, line, out, measure, u, right), spot = way.at(mark)
+        var free = said.letters[said.letters.length - 1].x + 60 * u < spot.x        // the footprints give way to the sentence
+        if (plan.waits && plan.leave < plan.beach[0] && spot.x < right && free) out.mark = spot
+        hours(place, plan, line, out, measure, u, right, said)
+    }
+    out.time = clockSpot(Rules.clock(place, Math.floor(line.minute)), line, dot, u)
     return out
 }
 
-// The sentence, as large as its piece of the line carries; the long form unless a shorter one gets clearly larger.
-function sentence(plan, line, out, measure, u, gap, right, on, big) {
-    var waits = plan.state === "before", mark = line.x(plan.leave), way = on(gap, big), best = null
-    if (waits && plan.leave < plan.beach[0]) out.mark = { x: mark, y: line.y(mark), turn: Math.atan((line.y(mark + 2) - line.y(mark - 2)) / 4) }
-    var from = way.farAt(out.dot.x) + 62 * u, to = way.farAt(waits ? Math.min(mark, right) : right) - 26 * u
-    plan.words.forEach(function(text) {
-        var size = Math.min(big, big * (to - from) / measure(text, big))
-        if (!best || size > best.size * 1.2) best = { text: text, size: size }
-    })
-    var short = best.size < 72 * u                  // too short a way: the words run on over the mark and the sand
-    if (short) {
-        best = { text: plan.words[plan.words.length - 1] }
-        best.size = Math.min(big, 104 * u, big * (way.farAt(right) - from) / measure(best.text, big))
-    }
-    var room = short || !(waits || plan.state === "far") ? 0 : to - from - measure(best.text, best.size)
-    out.runs.push(bend(on(gap, best.size), best.text, best.size, from + room / 2, measure, SAND))
-    return short || !waits ? gap + best.size * 1.15 : gap
+// The sentence between the dot and the start of the good time; when that is too near, it runs on over the warm sand.
+function sentence(plan, line, out, measure, u, right) {
+    var size = 62 * u, way = trail(line, 74 * u + 0.36 * size), from = way.farAt(out.dot.x) + 50 * u, to = way.farAt(Math.min(right, line.x(Math.min(plan.beach[0], plan.leave)))) - 50 * u
+    var fits = plan.words.filter(function(text) { return measure(text, size) <= to - from })[0], text = fits || plan.words[plan.words.length - 1]
+    var run = bend(way, text, size, fits ? (from + to - measure(text, size)) / 2 : from, measure, !fits ? LIGHT : plan.waits ? CALM : SAND)
+    out.runs.push(run)
+    return run
 }
 
-// Start and end of the good time on the warm sand.
-function goodTime(place, plan, out, measure, u, tier, right, on) {
-    var line0 = out.dot.x + 40 * u, size = 46 * u, way = on(tier, size), a = Rules.clock(place, plan.beach[0]), b = Rules.clock(place, plan.beach[1])
-    var from = way.farAt(Math.max(out.beach[0], line0)) + 12 * u, to = way.farAt(Math.min(out.beach[1], right)), wa = measure(a, size), wb = measure(b, size)
-    var whole = out.beach[1] <= right + 1, add = function(way, text, at) { out.runs.push(bend(way, text, size, at, measure, SAND)) }
-    if (out.beach[0] < line0) {                     // it has begun: only its end is news
-        if (whole) add(way, "until " + b, Math.max(from, to - measure("until " + b, size)))
-        return
+// Start and end of the good time in the sand. When room is short the start goes first; the end then stands higher.
+function hours(place, plan, line, out, measure, u, right, said) {
+    var size = 50 * u, x0 = line.x(plan.beach[0]), x1 = line.x(plan.beach[1]), a = Rules.clock(place, plan.beach[0]), b = Rules.clock(place, plan.beach[1])
+    var low = trail(line, 92 * u + 0.36 * size), high = trail(line, 170 * u + 0.36 * size), last = function(run) { var l = run.letters[run.letters.length - 1]; return l.x + l.wide }
+    var busy = last(said) + 20 * u, start = null, end = null
+    if (x1 <= line.W) {
+        end = bend(low, b, size, low.farAt(Math.min(x1, right)) - measure(b, size), measure, LIGHT)
+        if (end.letters[0].x - end.letters[0].wide < busy) end = bend(high, b, size, Math.max(high.farAt(out.dot.x), high.farAt(Math.min(x1, right)) - measure(b, size)), measure, LIGHT)
     }
-    if (!whole) { if (from + wa < to) add(way, a, from); return }
-    if (wa + wb + 40 * u > to - from) {             // a short good time: one line for both
-        var both = a + " to " + b, wide = measure(both, size)
-        add(way, both, Math.max(way.farAt(line0), Math.min(way.farAt(right) - wide, (from + to - wide) / 2)))
-    } else { add(way, a, from); add(way, b, to - wb) }
+    if (x0 > busy - 20 * u) start = bend(low, a, size, low.farAt(x0) + 14 * u, measure, LIGHT)
+    if (start && (last(start) > right + 20 * u || end && last(start) + 24 * u > end.letters[0].x)) start = null
+    ;[start, end].forEach(function(run) { if (run) out.runs.push(run) })
 }
 
-// The time stands upright beside the dot, where it is nearest to it without touching the line or the words.
-function clockSpot(text, line, out, u, side, size) {
-    var digits = text.split(" ")[0], unit = 400 * u * size, wide = 0, best = null, i, x
-    for (i = 0; i < digits.length; i++) wide += unit * (digits[i] === ":" ? 0.21 : 0.42)
-    var box = { digits: digits, half: text.split(" ")[1].toLowerCase(), unit: unit, wide: wide + unit * 0.34, high: unit * 0.56 }
-    var swell = 20 * u, left = line.W * 0.05 + swell - unit * 0.05, top = line.H * 0.05 + swell, bottom = line.H * 0.95 - swell, free = 30 * u
-    ;["above", "below"].forEach(function(way) {
-        for (x = left; x <= out.dot.x + 60 * u; x += 6 * u) {
-            var edge = way === "above" ? 1e9 : -1e9, spot, dx
-            for (var p = x - free; p <= x + box.wide + free; p += 8 * u) edge = way === "above" ? Math.min(edge, line.y(p)) : Math.max(edge, line.y(p))
-            out.runs.forEach(function(run) { run.letters.forEach(function(l) {
-                if (way === "above" && l.x > x - free && l.x < x + box.wide + free) edge = Math.min(edge, l.y - run.size * 0.45)
-            }) })
-            spot = way === "above" ? edge - free - box.high : edge + free * 1.3
-            if (spot < top || spot + box.high > bottom) continue
-            dx = Math.max(0, x - out.dot.x, out.dot.x - x - box.wide)
-            var dy = way === "above" ? out.dot.y - spot - box.high : spot - out.dot.y, cost = Math.sqrt(dx * dx + dy * dy) + Math.abs(x - out.dot.x) * 0.05 - (way === side ? 60 * u : 0) - (way === "above" ? 40 * u : 0)
-            if (!best || cost < best.cost) best = { cost: cost, x: x, y: spot, side: way }
-        }
-    })
-    box.fits = best !== null
-    box.x = best ? best.x : left; box.y = best ? best.y : top; box.side = best ? best.side : "above"
+// The time stands upright in the water under the dot, clear of the foam.
+function clockSpot(text, line, dot, u) {
+    var digits = text.split(" ")[0], unit = 166 * u, wide = 0, best = null
+    for (var i = 0; i < digits.length; i++) wide += unit * (digits[i] === ":" ? 0.21 : 0.42)
+    var box = { digits: digits, half: text.split(" ")[1].toLowerCase(), unit: unit, wide: wide + unit * 0.42, high: unit * 0.56 }
+    for (var x = line.W * 0.05 + 16 * u; x <= dot.x - 20 * u; x += 4 * u) {
+        var edge = -1e9
+        for (var p = x; p <= x + box.wide; p += 6 * u) edge = Math.max(edge, line.y(p))
+        var cost = edge + Math.abs(x - dot.x + 50 * u) * 0.35
+        if (!best || cost < best.cost) best = { cost: cost, x: x, y: edge + 46 * u }
+    }
+    box.x = best.x; box.y = best.y
     return box
 }
 
-// Draws it all. picture(name) gives something drawImage takes, or null. words: strength of the letters, 0 to 1.
+// Draws it all. picture(name) gives something drawImage takes, or null.
 // bare: draw the line too, where there is no living beach whose foam is the line.
-function paint(ctx, scene, picture, letters, words, bare) {
+function paint(ctx, scene, picture, letters, bare) {
     var line = scene.line, u = line.H / 1080, wide = 3.2 * u
     ctx.lineJoin = "round"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"
     function stroke(from, to, color, strength) {
@@ -161,11 +128,10 @@ function paint(ctx, scene, picture, letters, words, bare) {
     }
     if (bare) {
         stroke(-0.05 * line.W, 1.05 * line.W, BLUE, 0.5)
-        if (scene.beach && scene.beach[1] > scene.dot.x) stroke(Math.max(scene.dot.x, scene.beach[0]), Math.min(1.05 * line.W, scene.beach[1]), SAND, 0.75 * words)
+        scene.beaches.forEach(function(b) { if (b[1] > 0) stroke(Math.max(0, b[0]), Math.min(1.05 * line.W, b[1]), SAND, 1) })
     }
-    if (scene.time.side === "above") shade(ctx, scene.time)
-    if (scene.mark) footprint(ctx, scene.mark, u, words)
-    scene.runs.forEach(function(run) { write(ctx, run, letters, words) })
+    if (scene.mark) footprint(ctx, scene.mark, u)
+    scene.runs.forEach(function(run) { write(ctx, run, letters) })
     // Now: a small light in the foam.
     var glow = ctx.createRadialGradient(scene.dot.x, scene.dot.y, 0, scene.dot.x, scene.dot.y, 46 * u)
     glow.addColorStop(0, "rgba(235,247,255,1)"); glow.addColorStop(0.16, "rgba(190,225,255,0.95)"); glow.addColorStop(0.32, "rgba(70,150,255,0.45)")
@@ -175,38 +141,28 @@ function paint(ctx, scene, picture, letters, words, bare) {
     ctx.globalAlpha = 1
 }
 
-function write(ctx, run, letters, strength) {
+function write(ctx, run, letters) {
     ctx.font = Math.round(run.size) + "px '" + letters + "'"
     ;["shade", "letter"].forEach(function(layer) {
         run.letters.forEach(function(l) {
             if (l.sign === " ") return
             ctx.save()
             ctx.translate(l.x, l.y); ctx.rotate(l.turn)
-            if (layer === "letter") { ctx.globalAlpha = strength; ctx.fillStyle = run.color; ctx.fillText(l.sign, 0, run.size * 0.36) }
+            if (layer === "letter") { ctx.globalAlpha = 1; ctx.fillStyle = run.color; ctx.fillText(l.sign, 0, run.size * 0.36) }
             else {
-                ctx.strokeStyle = "#000"; ctx.globalAlpha = 0.16 * strength
-                ;[0.34, 0.22, 0.12].forEach(function(w) { ctx.lineWidth = run.size * w; ctx.strokeText(l.sign, 0, run.size * 0.36) })
+                ctx.strokeStyle = "#000"; ctx.globalAlpha = 0.09
+                ;[0.40, 0.27, 0.14].forEach(function(w) { ctx.lineWidth = run.size * w; ctx.strokeText(l.sign, 0, run.size * 0.36) })
             }
             ctx.restore()
         })
     })
 }
 
-// Darker sand behind the time.
-function shade(ctx, box) {
-    ctx.save()
-    ctx.translate(box.x + box.wide / 2, box.y + box.high / 2); ctx.scale(box.wide * 0.66, box.high * 1.0)
-    var soft = ctx.createRadialGradient(0, 0, 0, 0, 0, 1)
-    soft.addColorStop(0, "rgba(0,2,10,0.55)"); soft.addColorStop(0.5, "rgba(0,2,10,0.42)"); soft.addColorStop(1, "rgba(0,2,10,0)")
-    ctx.globalAlpha = 1; ctx.fillStyle = soft; ctx.fillRect(-1, -1, 2, 2)
-    ctx.restore()
-}
-
-// Where to leave: two small footprints on the line.
-function footprint(ctx, mark, u, strength) {
+// Where to leave: two small footprints in the sand.
+function footprint(ctx, mark, u) {
     ctx.save()
     ctx.translate(mark.x, mark.y); ctx.rotate(mark.turn)
-    ctx.fillStyle = "#ffe0b0"; ctx.globalAlpha = strength
+    ctx.fillStyle = "#ffe0b0"; ctx.globalAlpha = 1
     ;[[-9, -9], [9, 7]].forEach(function(foot) {
         ;[[4, 0, 7, 4.6], [-7, 0, 4.4, 3.6]].forEach(function(part) {
             ctx.save()
@@ -232,5 +188,5 @@ function figures(ctx, box, picture) {
         x += wide
     }
     ctx.globalAlpha = 0.8
-    hang(box.half, x + unit * 0.20, 0.6, 0.4, 0.16)
+    hang(box.half, x + unit * 0.22, 0.72, 0.48, 0.13)
 }

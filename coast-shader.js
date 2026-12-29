@@ -19,61 +19,82 @@ uniform highp vec4 flow;        // how far two layers of water have flowed
 uniform highp vec2 change;      // the same for the shape of the waterline and the glow in the swell
 uniform highp float here;       // where now is
 uniform highp vec2 lift;        // where the swell has carried the waterline
-uniform highp vec2 running;     // the same of a good time that is just ending
-uniform highp vec3 beach;       // start and end of the good time; how strong it shines
-uniform highp vec2 wash;        // where the waves are on their way up and back; how strong they are
+uniform highp vec4 beach;       // start and end of two good times; an unused one lies far outside
+uniform highp vec3 wash;        // where three trains of waves are on their way up the sand and back
 
 float line(float n) {            // read at the middle of a dot, as chips round what lies between two dots
     vec4 v = texture2D(curveTop, vec2((n + 0.5) / 1024.0, 0.5));
     return (v.r + v.g / 255.0) * size.y;
 }
+// The golden edge of the good time: half its width, its brightness, how far its light reaches. Lengths in dials, 0.01 = 4.5 pixels at 1080.
+const float GOLD_WIDTH = 0.018, GOLD_LIGHT = 1.25, GOLD_HALO = 0.075;
+float gold(vec2 ends, float x, float s) {
+    float on = smoothstep(ends.x - 0.006, ends.x + 0.006, x) * (1.0 - smoothstep(ends.y - 0.006, ends.y + 0.006, x));
+    float a = length(vec2(x - ends.x, s)), b = length(vec2(x - ends.y, s)), off = max(max(ends.x - x, x - ends.y), 0.0);
+    float core = 1.0 - smoothstep(GOLD_WIDTH * 0.55, GOLD_WIDTH * 1.25, abs(s)), spots = exp(-min(a, b) * min(a, b) / 0.0016);
+    return on * core + 0.42 * exp(-length(vec2(off, s)) / GOLD_HALO) + 1.6 * spots;
+}
 float within(vec2 ends, float x) { return smoothstep(ends.x - 0.22, ends.x + 0.28, x) * (1.0 - smoothstep(ends.y - 0.28, ends.y + 0.22, x)); }
 
+// One train of waves: a row of tongues, each with its own moment and strength. x = how far up it reaches, y = how fast it runs, z = its middle.
+vec3 tongues(float x, float phase, float far, float round) {
+    float n = floor(x), c = fract(x) - 0.5, own = fract(sin(mod(n, round) * 12.9898) * 437.585), arc = 1.0 - 4.0 * c * c;
+    phase += own * 6.2831853;
+    phase += 0.5 * sin(phase);
+    return vec3(far * arc * (0.55 + 0.45 * own) * (0.5 - 0.5 * cos(phase)), sin(phase), arc);
+}
+float rim(float s, vec3 t) { return exp(-abs(s) * 70.0) * smoothstep(0.0, 0.35, t.z) * (0.45 + 0.55 * max(0.0, t.y)); }
+
+float quick(float behind, vec3 t) { return max(0.0, t.y) * smoothstep(0.0, 0.35, t.z) * (1.0 - smoothstep(0.0, 0.03, behind)); }
+
 void main() {
-    vec2 p = qt_TexCoord0 * size;
-    float along = p.x + pan;
+    vec2 p = qt_TexCoord0 * size, land2 = p / 1.5 + vec2(pan, 0.0);      // 1.5 = how near the camera is
+    float along = land2.x;
     // How far below the waterline, straight across it: above 0 lies water, below 0 sand.
     float rowx = p.x - lift.x, dots = rowx / size.x * 1024.0 - 0.5, dot0 = floor(dots), y0 = line(dot0), y1 = line(dot0 + 1.0), slope = (y1 - y0) * 1024.0 / size.x;
     float d = (p.y - lift.y - mix(y0, y1, dots - dot0)) / sqrt(1.0 + slope * slope);
 
-    // The wash: every stretch of the beach has its own moment.
-    float slow = texture2D(foam, vec2(along * 0.23, change.x)).g, phase = wash.x + (slow - 0.5) * 4.5;
-    phase += 0.35 * sin(phase);
-    float run = wash.y * (0.5 - 0.5 * cos(phase)), speed = max(0.0, sin(phase)) * wash.y;
-    float uneven = (texture2D(foam, vec2(along * 0.62, 0.37)).g - 0.5) * 0.03, highest = uneven - 0.055 * wash.y, s = d - uneven + 0.075 * run - 0.02;
-    vec4 bits = texture2D(foam, vec2(along * 1.1, p.y * 1.1)), fine = texture2D(foam, vec2(along * 2.3 + 0.3, p.y * 2.3 - 0.06 * run));
+    // The wash: three trains of tongues over one calm shape.
+    float slow = texture2D(foam, vec2(along * 0.15625, change.x)).g, bent = along + 0.8 * slow;
+    vec3 t1 = tongues(bent * 0.9375, wash.x, 0.115, 6.0), t2 = tongues(bent * 1.71875 + 0.37, wash.y, 0.085, 11.0), t3 = tongues(bent * 0.625 + 0.71, wash.z, 0.12, 4.0);
+    float base = d + 0.045 + (texture2D(foam, vec2(along * 0.625, 0.37)).g - 0.5) * 0.05 - 0.05;
+    float s1 = base + t1.x, s2 = base + t2.x, s3 = base + t3.x, s = max(s1, max(s2, s3)), highest = -0.115 * max(t1.z, t3.z) * 0.9;
+    float run = max(t1.x, max(t2.x, t3.x)) * 8.0, speed = max(quick(s - s1, t1), max(quick(s - s2, t2), quick(s - s3, t3)));
+    vec4 bits = texture2D(foam, land2 * 1.09375), fine = texture2D(foam, vec2(along * 2.34375 + 0.3, land2.y * 2.3 - 0.06 * run));
 
     // Sand under the moon, warm and clear at the good time; dunes along the upper edge.
-    vec3 land = texture2D(sandy, vec2(along, p.y) / 1.6).rgb;
-    vec4 upper = texture2D(dunes, vec2(along / 12.8 + 0.575, min(p.y / 1.28, 0.998)));
-    land = mix(land, upper.rgb / max(upper.a, 0.01) * 1.55, upper.a * step(p.y, 1.28));
+    vec3 land = texture2D(sandy, land2 / 1.6).rgb;
+    float up = land2.y / 1.28 + 0.368;       // which part of the strip of dunes is seen
+    vec4 upper = texture2D(dunes, vec2(along / 6.4 + 0.42, min(up, 0.998)));
+    land = mix(land, upper.rgb / max(upper.a, 0.01) * 1.55, upper.a * step(up, 1.0));
     float gray = dot(land, vec3(0.35, 0.5, 0.15));
-    float good = max(within(beach.xy, rowx) * beach.z, within(running, rowx));
+    float good = max(within(beach.xy, rowx), within(beach.zw, rowx));
     float warm = good * smoothstep(0.25, 0.75, p.y) * exp(min(0.0, d + 0.25) * 1.6);
     vec3 night = mix(vec3(gray), land, 0.42) * vec3(0.250, 0.310, 0.450) * (0.75 + 0.45 * smoothstep(-0.9, 0.0, d));
     vec3 color = mix(night, land * vec3(1.02, 0.86, 0.66), warm);
-    float wet = smoothstep(highest - 0.02, highest + 0.015, d);
+    float wet = smoothstep(highest - 0.05, highest + 0.02, base);
     color *= mix(1.0, 0.50, wet);
-    float left = 1.0 - smoothstep(0.0, 0.012, abs(d - highest));      // the line the last wave left
-    color += vec3(0.30, 0.38, 0.48) * left * fine.r * 0.35;
-
     // Water: thin over the sand, then deep; two layers slide past each other.
-    vec2 q = vec2(along, p.y) / 1.6;
-    vec3 water = texture2D(ocean, q + flow.xy).rgb * 0.6 + texture2D(ocean, q * 1.37 + vec2(0.4, 0.0) + flow.zw).rgb * 0.6;
+    vec2 q = land2 / 1.6;
+    vec3 water = texture2D(ocean, q + flow.xy).rgb * 0.6 + texture2D(ocean, q * 1.25 + vec2(0.4, 0.0) + flow.zw).rgb * 0.6;
     water = water * vec3(0.55, 0.80, 1.05) * exp(-max(0.0, d) * 0.9);
     vec3 blue = vec3(0.08, 0.46, 1.0);
-    float swell = pow(0.5 + 0.5 * sin(along * 2.1 - change.y * 6.2831853 + p.y * 3.0 + bits.g * 5.0), 4.0);
+    float swell = pow(0.5 + 0.5 * sin(along * 1.9635 - change.y * 6.2831853 + land2.y * 3.0 + bits.g * 5.0), 4.0);
     water += blue * bits.b * swell * exp(-max(0.0, d) * 1.6) * 0.95;  // plankton
     // The next wave comes in and lights up as it nears the sand.
-    float way = fract(phase / 6.2831853), off = s - 0.62 * (1.0 - way) + (slow - 0.5) * 0.10 + (bits.g - 0.5) * 0.06;
-    float crest = exp(-off * off * 1400.0) + 0.35 * exp(-abs(off) * 14.0) * step(0.0, off);
-    water += (blue * 0.55 + vec3(0.10, 0.12, 0.14) * fine.r) * crest * way * way * (0.35 + 0.65 * bits.r + 0.3 * fine.g);
-    color = mix(color, mix(color * vec3(0.55, 0.75, 1.0), water, smoothstep(0.0, 0.16, s)), smoothstep(-0.004, 0.006, s));
+    float way = fract(wash.x / 6.2831853 + slow * 0.8), off = s - 0.75 * (1.0 - way) + (slow - 0.5) * 0.10 + (bits.g - 0.5) * 0.06;
+    float crest = exp(-off * off * 700.0) + 0.35 * exp(-abs(off) * 9.0) * step(0.0, off);
+    water += (blue * 0.55 + vec3(0.10, 0.12, 0.14) * fine.r) * crest * way * way * (1.0 - smoothstep(0.86, 1.0, way)) * (0.35 + 0.65 * bits.r + 0.3 * fine.g);
+    color = mix(color, mix(color * vec3(0.50, 0.72, 1.0) + vec3(0.0, 0.012, 0.035), water, smoothstep(0.0, 0.20, base)), smoothstep(-0.004, 0.006, s));
 
     // The breaking edge: a thin line of foam, lace behind it, and its own blue light while it runs up.
-    float edge = exp(-abs(s - 0.008) * 95.0), trail = smoothstep(0.0, 0.03, s) * (1.0 - smoothstep(0.05, 0.24, s));
-    color += vec3(0.50, 0.60, 0.70) * (edge * (0.35 + 0.65 * fine.r) + trail * (bits.r * 0.35 + fine.r * 0.25) * (0.35 + 0.65 * run));
-    color += blue * (exp(-abs(s - 0.02) * 20.0) * (0.10 + 0.60 * speed) * (0.5 + 0.5 * bits.r));
+    float edge = rim(s1, t1) + rim(s2, t2) + rim(s3, t3), trail = smoothstep(0.0, 0.03, s) * (1.0 - smoothstep(0.10, 0.34, base));
+    color += vec3(0.50, 0.60, 0.70) * (min(edge, 1.2) * (0.30 + 0.80 * fine.r) + trail * (bits.r * 0.42 + fine.r * 0.16) * (0.40 + 0.60 * min(run, 1.0)));
+    color += blue * (exp(-abs(s - 0.02) * 16.0) * (0.12 + 0.55 * speed) * (0.5 + 0.5 * bits.r));
+
+    // The edge of the good time in warm gold, with the foam's structure still in it.
+    float shine = max(gold(beach.xy, rowx, s), gold(beach.zw, rowx, s)) * GOLD_LIGHT;
+    color = mix(color, vec3(1.0, 0.66, 0.24) * (0.75 + 0.35 * fine.r) + vec3(0.25, 0.22, 0.14) * bits.r, min(shine, 1.0) * 0.95) + vec3(0.30, 0.17, 0.04) * max(shine - 1.0, 0.0);
 
     // Dimmer in the past, dark toward the edges of the screen.
     color *= 0.62 + 0.38 * smoothstep(here - 0.3, here + 0.3, rowx);

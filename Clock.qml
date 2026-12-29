@@ -8,7 +8,9 @@ Canvas {
     property color lit: "#ffb454"
     property color dim: "#2b2722"
 
-    onNowChanged: requestPaint()
+    // The glow is costly to draw, so the dial is painted once a minute only; the seconds spark below is a separate small item.
+    readonly property int minuteOfDay: now.getHours() * 60 + now.getMinutes()
+    onMinuteOfDayChanged: requestPaint()
     onWidthChanged: requestPaint()
     onHeightChanged: requestPaint()
 
@@ -49,7 +51,7 @@ Canvas {
         ctx.fillStyle = "black"
         ctx.fillRect(0, 0, width, height)
         var r = Math.min(width, height) * 0.42
-        var h = now.getHours() % 12, m = now.getMinutes(), s = now.getSeconds()
+        var h = now.getHours() % 12, m = now.getMinutes()
         ctx.translate(width / 2, height / 2)
         ctx.textAlign = "center"
         ctx.textBaseline = "middle"
@@ -85,10 +87,16 @@ Canvas {
 
         glow(ctx, true, r * 0.07)
         hand(ctx, (h + m / 60) * Math.PI / 6, r * 0.52, r * 0.022, r * 0.045)
-        hand(ctx, (m + s / 60) * Math.PI / 30, r * 0.80, r * 0.015, r * 0.032)
-        // The second hand is only a spark on the inner ring.
-        var t = s * Math.PI / 30
-        ctx.beginPath(); ctx.arc(Math.sin(t) * r * 0.57, -Math.cos(t) * r * 0.57, r * 0.012, 0, 2 * Math.PI); ctx.fill()
+        hand(ctx, m * Math.PI / 30, r * 0.80, r * 0.015, r * 0.032)
         ctx.beginPath(); ctx.arc(0, 0, r * 0.032, 0, 2 * Math.PI); ctx.fill()
+    }
+
+    Rectangle {
+        readonly property real dial: Math.min(face.width, face.height) * 0.42
+        readonly property real turn: face.now.getSeconds() * Math.PI / 30
+        width: dial * 0.024; height: width; radius: width / 2
+        color: face.lit
+        x: face.width / 2 + Math.sin(turn) * dial * 0.57 - width / 2
+        y: face.height / 2 - Math.cos(turn) * dial * 0.57 - height / 2
     }
 }

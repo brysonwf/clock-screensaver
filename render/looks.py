@@ -6,7 +6,7 @@ import re
 import subprocess
 import sys
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WIDTH, HEIGHT = 3840, 2160
@@ -32,10 +32,16 @@ def clock(folder, lit):
     small = ImageFont.truetype("Hack-Regular.ttf", round(R * 0.07))
     for i in range(60):
         a = math.radians(i * 6)
-        color = tuple(round(c * (1 if i == MINUTE else 0.5)) for c in lit) if i <= MINUTE else DIM
+        # The whole ring glows a little; the segments near the minute hand are the bright ones.
+        away = min((i - MINUTE) % 60, (MINUTE - i) % 60)
+        level = 0.20 + 0.80 * math.exp(-((away / 2.6) ** 2))
+        color = tuple(round(c * level) for c in lit)
         near = 1 - (0.055 if i % 5 == 0 else 0.032)
         ends = [(WIDTH / 2 + math.sin(a) * d * R, HEIGHT / 2 - math.cos(a) * d * R) for d in (near, 1)]
         draw.line(ends, fill=color, width=round(R * 0.02))
+    for reach, share in ((0.010, 0.9), (0.030, 0.8)):
+        soft = canvas.filter(ImageFilter.GaussianBlur(R * reach))
+        canvas.paste(ImageChops.add(canvas, soft.point(lambda v, share=share: round(v * share))))
     for k in range(12):
         a = math.radians(k * 30)
         x, y = math.sin(a), -math.cos(a)

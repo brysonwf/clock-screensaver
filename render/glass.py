@@ -110,6 +110,7 @@ def inlay(shape, wall, dome, core):
     """Metal frame, tinted glass set into it, and the glowing part inside the glass."""
     inner = shape.buffer(-wall, join_style="mitre", mitre_limit=8)
     lamp = inner.buffer(-core * THIN, join_style="mitre", mitre_limit=8)
+    lamp = lamp.buffer(-0.0012).buffer(0.0012)     # no slivers: their edges would shoot out as stray lines
     return [("metal", solid(shape.difference(inner), wall * 0.32, 0.010)),
             ("glass", solid(inner.buffer(-0.0002), dome, 0.004)),
             ("core", solid(lamp, 0.0008, 0.0006, -0.002))]
@@ -213,7 +214,7 @@ def main():
         "hub": (lambda: inlay(Point(0, 0).buffer(0.046, 64), 0.012, 0.012, 0.012), HUB_BOX),
     }
     for number in range(1, 13):
-        parts[str(number)] = (lambda text=str(number): inlay(figure(text), 0.0032, 0.0030, 0.0040), FIGURE_BOX)
+        parts[str(number)] = (lambda text=str(number): inlay(figure(text), 0.0022, 0.0022, 0.0014), FIGURE_BOX)
     for name, (make, box) in parts.items():
         if only is None or name in only:
             finish(shoot(scene, camera, looks, make(), box), name, folder)

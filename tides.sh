@@ -21,10 +21,10 @@ import time
 found = {}
 for path in sorted(pathlib.Path(sys.argv[1]).glob("*.json")):
     for tide in json.loads(path.read_text())["predictions"]:
-        found[calendar.timegm(time.strptime(tide["t"], "%Y-%m-%d %H:%M"))] = 1 if tide["type"] == "H" else 0
-rows = [[when, high] for when, high in sorted(found.items()) if when > time.time() - 86400]
+        found[calendar.timegm(time.strptime(tide["t"], "%Y-%m-%d %H:%M"))] = (1 if tide["type"] == "H" else 0, round(float(tide["v"]), 2))
+rows = [[when, high, height] for when, (high, height) in sorted(found.items()) if when > time.time() - 86400]
 assert len(rows) > 10, "too few tides"
-print(".pragma library\n// [seconds since 1970, 1 = high, 0 = low]\nvar list = " + json.dumps(rows, separators=(",", ":")) + ";")
+print(".pragma library\n// [seconds since 1970, 1 = high, 0 = low, height in feet]\nvar list = " + json.dumps(rows, separators=(",", ":")) + ";")
 
 # Sunrise and sunset at the station, good to a few minutes (NOAA's short formula).
 place = json.loads((pathlib.Path(sys.argv[1]) / "place").read_text())["stations"][0]

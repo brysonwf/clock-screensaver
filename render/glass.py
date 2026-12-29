@@ -238,12 +238,12 @@ def shoot(scene, camera, looks, things, box):
     return np.maximum(pixels, 0)
 
 
-def finish(light_map, name, folder):
+def finish(light_map, name, folder, tint=(0.55, 1.0, 0.45)):
     """Adds the glow in the air around the glass and saves a picture that is transparent where no light is."""
     halo = np.zeros_like(light_map)
     for sigma, weight in ((2, 0.08), (7, 0.10), (22, 0.18), (50, 0.26)):
         halo += HALO * weight * gaussian_filter(np.minimum(light_map, 4), (sigma, sigma, 0))
-    halo *= np.array([0.55, 1.0, 0.45], dtype=np.float32)
+    halo *= np.array(tint, dtype=np.float32)
     height, width = light_map.shape[:2]
     y, x = np.mgrid[0:height, 0:width]
     border = np.minimum.reduce([x, y, width - 1 - x, height - 1 - y]) / 60.0
@@ -283,4 +283,5 @@ def main():
             finish(shoot(scene, camera, looks, make(), box), name, folder)
 
 
-main()
+if __name__ == "__main__":
+    main()

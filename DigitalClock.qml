@@ -6,6 +6,8 @@ Item {
     property date now
     property string look
     property color lit
+    property string letters: "Liberation Serif"
+    property bool slim: false       // thin letters, wider digits
     property real unit              // the pictures are drawn for 1000 pixels per unit
     readonly property string time: Qt.formatTime(now, "h:mm AP")
     readonly property string digits: time.split(" ")[0]
@@ -19,7 +21,7 @@ Item {
             model: clock.digits.length
             Item {
                 readonly property string sign: clock.digits.charAt(index)
-                width: clock.unit * (sign === ":" ? 0.25 : 0.37)
+                width: clock.unit * (sign === ":" ? (clock.slim ? 0.21 : 0.25) : (clock.slim ? 0.42 : 0.37))
                 height: clock.height
                 Image {
                     anchors.centerIn: parent
@@ -30,13 +32,21 @@ Item {
             }
         }
     }
+    Image {
+        visible: clock.slim
+        anchors.centerIn: half
+        source: clock.slim ? "looks/" + clock.look + "/" + clock.time.split(" ")[1].toLowerCase() + ".png" : ""
+        width: clock.unit * 0.6; height: clock.unit * 0.4
+        smooth: true; mipmap: true
+        opacity: 0.75
+    }
     Text {
         id: half
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.bottomMargin: clock.unit * 0.05
         text: clock.time.split(" ")[1]
-        color: clock.lit; opacity: 0.6
-        font.family: "Liberation Serif"; font.bold: true; font.pixelSize: clock.unit * 0.17
+        color: clock.lit; opacity: clock.slim ? 0 : 0.6
+        font.family: clock.letters; font.weight: clock.slim ? Font.Normal : Font.Bold; font.pixelSize: clock.unit * 0.17
     }
 }

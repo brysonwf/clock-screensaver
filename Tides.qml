@@ -1,71 +1,25 @@
-// One picture of the tide: water that rises to high tide and sinks to low tide, over a small line about the next turn.
-// It also knows the next good time for the beach (beachLine, beachTime).
+// One picture of the tide for beside the round face: water that rises and sinks, over a small line about the next turn.
 import QtQuick 2.15
-import "tides.js" as Table
 
 Item {
     id: tides
-    property date now
+    property var table
     property color lit
     property real unit: 100
+    property string letterFont: "Hack"
     property real letters: 18       // height of the small line
     property string texture: ""     // a picture of what the water is made of; plain color without
-    readonly property int minute: Math.floor(now.getTime() / 60000)
-    readonly property int next: {
-        for (var i = 0; i < Table.list.length; i++)
-            if (Table.list[i][0] > minute * 60) return i
-        return -1
-    }
-    readonly property var from: next > 0 ? Table.list[next - 1] : [0, 0]
-    readonly property var to: next > 0 ? Table.list[next] : [1, 0]
-    // Between two tides the water follows half a cosine: 0 = low, 1 = high.
-    readonly property real level: {
-        var share = (minute * 60 - from[0]) / (to[0] - from[0])
-        return from[1] + (to[1] - from[1]) * (1 - Math.cos(Math.PI * share)) / 2
-    }
-    // Prime time on the beach: from before until after low tide, while it is light. [start, end] in minutes.
-    property int before: 150
-    property int after: 90
-    readonly property var beach: {
-        for (var i = 0; i < Table.list.length; i++) {
-            if (Table.list[i][1] || Table.list[i][0] / 60 + after <= minute) continue
-            for (var k = 0; k < Table.sun.length; k++) {
-                var rise = Math.round(Table.sun[k][0] / 60), set = Math.round(Table.sun[k][1] / 60)
-                var start = Math.max(rise, Table.list[i][0] / 60 - before), end = Math.min(set, Table.list[i][0] / 60 + after)
-                start = Math.ceil(start / 5) * 5; end = Math.floor(end / 5) * 5     // whole five minutes
-                if (end - start >= 60 && end > minute) return [start, end]
-            }
-        }
-        return null
-    }
-    function count(n, word) { return n + " " + word + (n === 1 ? "" : "s") }
-    function span(minutes) {
-        var h = Math.floor(minutes / 60), m = minutes % 60
-        return (h ? count(h, "hour") : "") + (h && m ? " and " : "") + (m || !h ? count(m, "minute") : "")
-    }
-    readonly property string beachLine: {
-        if (next < 1 || beach === null) return ""
-        return minute < beach[0] ? "Beach in " + span(beach[0] - minute) : "Beach now, " + span(beach[1] - minute) + " left"
-    }
-    // From when to when, with the day if it is not today.
-    readonly property string beachTime: {
-        if (next < 1 || beach === null) return ""
-        var start = new Date(beach[0] * 60000), today = new Date(minute * 60000)
-        var tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)
-        var day = start.toDateString() === today.toDateString() ? ""
-                : (start.toDateString() === tomorrow.toDateString() ? "tomorrow" : Qt.formatDate(start, "dddd")) + ", "
-        return day + Qt.formatTime(start, "h:mm AP") + " to " + Qt.formatTime(new Date(beach[1] * 60000), "h:mm AP")
-    }
-    visible: next > 0
+    visible: table.known
     height: basin.height + letters * 1.8
 
     Canvas {
         id: basin
         width: parent.width
         height: tides.unit * 0.85
-        readonly property real level: tides.level
+        readonly property real level: tides.table.level
         readonly property string stuff: tides.texture === "" ? "" : Qt.resolvedUrl(tides.texture)
         Component.onCompleted: if (stuff !== "") loadImage(stuff)
+        onStuffChanged: if (stuff !== "") loadImage(stuff)
         onImageLoaded: requestPaint()
         onLevelChanged: requestPaint()
         onWidthChanged: requestPaint()
@@ -132,8 +86,8 @@ Item {
     Text {
         anchors.bottom: parent.bottom
         anchors.horizontalCenter: parent.horizontalCenter
-        text: (tides.to[1] ? "high tide " : "low tide ") + Qt.formatTime(new Date(tides.to[0] * 1000), "h:mm AP")
+        text: tides.table.turn
         color: tides.lit; opacity: 0.6
-        font.family: "Hack"; font.pixelSize: tides.letters
+        font.family: tides.letterFont; font.pixelSize: tides.letters
     }
 }

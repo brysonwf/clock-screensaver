@@ -22,9 +22,10 @@ Lock the screen (Meta+L) to see it. `./install.sh back` returns to the standard 
 
     ./tides.sh STATION && ./install.sh
 
-shows water left of the clock that rises and sinks with the tide, under a small line about the next high or low tide. STATION is the number of a
+shows how long it is until the beach is good, and small in the corner water that rises and sinks with the tide.
+STATION is the number of a
 [NOAA tide station](https://tidesandcurrents.noaa.gov/tide_predictions.html). The times up to the end of next year are fetched once; the clock itself never goes online.
-The strip below is one day from sunrise to sunset. Its lit part is prime time on the beach: from 2.5 hours before low tide until 1.5 hours after
+Good beach time is daylight from 2.5 hours before low tide until 1.5 hours after
 (`before` and `after` in `Tides.qml`, in minutes), when the sand is wide and firm. It says nothing about waves or rip currents.
 `./tides.sh off && ./install.sh` removes them.
 

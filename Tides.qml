@@ -1,4 +1,5 @@
-// One picture of the tide: water that rises to high tide and sinks to low tide, under a small line about the next turn.
+// One picture of the tide: water that rises to high tide and sinks to low tide, over a small line about the next turn.
+// It also knows the next good time for the beach (beachLine).
 import QtQuick 2.15
 import "tides.js" as Table
 
@@ -7,6 +8,7 @@ Item {
     property date now
     property color lit
     property real unit: 100
+    property real letters: 18       // height of the small line
     property string texture: ""     // a picture of what the water is made of; plain color without
     readonly property int minute: Math.floor(now.getTime() / 60000)
     readonly property int next: {
@@ -21,11 +23,7 @@ Item {
         var share = (minute * 60 - from[0]) / (to[0] - from[0])
         return from[1] + (to[1] - from[1]) * (1 - Math.cos(Math.PI * share)) / 2
     }
-    readonly property string wait: {
-        var minutes = Math.max(0, Math.round(to[0] / 60) - minute)
-        return "in " + (minutes >= 60 ? Math.floor(minutes / 60) + " h " : "") + minutes % 60 + " min"
-    }
-    // Prime time on the beach: from before until after low tide, while it is light. [start, end, sunrise, sunset] in minutes.
+    // Prime time on the beach: from before until after low tide, while it is light. [start, end] in minutes.
     property int before: 150
     property int after: 90
     readonly property var beach: {
@@ -34,37 +32,22 @@ Item {
             for (var k = 0; k < Table.sun.length; k++) {
                 var rise = Math.round(Table.sun[k][0] / 60), set = Math.round(Table.sun[k][1] / 60)
                 var start = Math.max(rise, Table.list[i][0] / 60 - before), end = Math.min(set, Table.list[i][0] / 60 + after)
-                if (end - start >= 60 && end > minute) return [start, end, rise, set]
+                if (end - start >= 60 && end > minute) return [start, end]
             }
         }
         return null
     }
-    function clock(minutes) { return Qt.formatTime(new Date(Math.round(minutes / 5) * 300000), "h:mm AP") }
-    visible: next > 0
-    height: words.height + unit * 0.03 + basin.height + (beach ? strip.height + unit * 0.09 : 0)
-
-    Column {
-        id: words
-        width: parent.width
-        // Small, and "in ... at ..." in words: a large time here was mistaken for the time of day.
-        Text {
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: (tides.to[1] ? "HIGH TIDE " : "LOW TIDE ") + tides.wait
-            color: tides.lit; opacity: 0.6
-            font.family: "Hack"; font.pixelSize: tides.unit * 0.045
-        }
-        Text {
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: "at " + Qt.formatTime(new Date(tides.to[0] * 1000), "h:mm AP")
-            color: tides.lit; opacity: 0.6
-            font.family: "Hack"; font.pixelSize: tides.unit * 0.045
-        }
+    function span(minutes) { return (minutes >= 60 ? Math.floor(minutes / 60) + " h " : "") + minutes % 60 + " min" }
+    readonly property string beachLine: {
+        if (next < 1 || beach === null) return ""
+        var start = Math.ceil(beach[0]), end = Math.ceil(beach[1])
+        return minute < start ? "Beach in " + span(start - minute) : "Beach now, " + span(end - minute) + " left"
     }
+    visible: next > 0
+    height: basin.height + letters * 1.8
 
     Canvas {
         id: basin
-        anchors.top: words.bottom
-        anchors.topMargin: tides.unit * 0.03
         width: parent.width
         height: tides.unit * 0.85
         readonly property real level: tides.level
@@ -93,7 +76,8 @@ Item {
                 ctx.save()
                 ctx.clip()
                 ctx.globalAlpha = strength
-                ctx.drawImage(stuff, (width - height * 1.2) / 2, 0, height * 1.2, height)     // fills the basin up to high tide
+                var wide = Math.max(width, height * 1.2)     // fills the basin to all sides
+                ctx.drawImage(stuff, (width - wide) / 2, height - wide / 1.2, wide, wide / 1.2)
                 ctx.globalAlpha = 1
                 deep = ctx.createLinearGradient(0, y, 0, height)     // light from above, dark at the bottom
                 deep.addColorStop(0, "rgba(0,0,0,0.10)")
@@ -132,35 +116,11 @@ Item {
         }
     }
 
-    // The strip is one day from sunrise to sunset; the lit part is prime time, the small mark is now.
-    Item {
-        id: strip
-        visible: tides.beach !== null
+    Text {
         anchors.bottom: parent.bottom
-        width: parent.width
-        height: tides.unit * 0.15
-        readonly property var day: tides.beach || [0, 1, 0, 1]
-        readonly property bool open: tides.minute >= day[0]
-        function at(minutes) { return (minutes - day[2]) / (day[3] - day[2]) * width }
-        Rectangle { width: parent.width; height: tides.unit * 0.04; radius: height / 2; color: tides.lit; opacity: 0.14 }
-        Rectangle {
-            x: strip.at(strip.day[0]); width: strip.at(strip.day[1]) - x
-            height: tides.unit * 0.04; radius: height / 2
-            color: tides.lit; opacity: strip.open ? 0.95 : 0.6
-        }
-        Rectangle {
-            visible: tides.minute >= strip.day[2] && tides.minute <= strip.day[3]
-            x: strip.at(tides.minute) - width / 2; y: -tides.unit * 0.015
-            width: tides.unit * 0.012; height: tides.unit * 0.07; color: tides.lit
-        }
-        Text {
-            anchors.bottom: parent.bottom
-            anchors.horizontalCenter: parent.horizontalCenter
-            readonly property bool today: new Date(strip.day[0] * 60000).getDate() === tides.now.getDate()
-            text: "BEACH " + (strip.open ? "NOW, UNTIL " : (today ? "" : Qt.formatDate(new Date(strip.day[0] * 60000), "ddd").toUpperCase() + " ")
-                  + tides.clock(strip.day[0]).slice(0, -3) + " - ") + tides.clock(strip.day[1])
-            color: tides.lit; opacity: 0.6
-            font.family: "Hack"; font.pixelSize: tides.unit * 0.045
-        }
+        anchors.horizontalCenter: parent.horizontalCenter
+        text: (tides.to[1] ? "high tide " : "low tide ") + Qt.formatTime(new Date(tides.to[0] * 1000), "h:mm AP")
+        color: tides.lit; opacity: 0.6
+        font.family: "Hack"; font.pixelSize: tides.letters
     }
 }

@@ -1,4 +1,5 @@
-// A clock that glows on an almost black screen, with the tide beside it: large digits in the top right corner, or the old round face.
+// A clock that glows on an almost black screen, the time until the beach is good, and a small tide: large digits in the
+// top right corner, or the old round face.
 import QtQuick 2.15
 
 Rectangle {
@@ -15,8 +16,8 @@ Rectangle {
     property color lit: stone ? "#a3cc5c" : "#96ff46"
     property color dim: stone ? "#2b3128" : "#20251f"
     readonly property real dial: Math.min(width, height) * 0.42
-    // With tides on the left the clock stands on the right. A narrow screen has room for the clock only.
-    readonly property bool wide: tides.visible && width > (digital ? 4 : 3.6) * dial
+    // Beside the round face the tide needs a wide screen; under the digits there is always room.
+    readonly property bool wide: tides.visible && (digital || width > 3.6 * dial)
     // How far the picture wanders from its place, and the free edge that is always left.
     readonly property real driftX: dial * (digital ? 0.22 : 0.15)
     readonly property real driftY: digital ? dial * 0.20 : height / 2 - dial * 1.03
@@ -41,20 +42,33 @@ Rectangle {
         }
         Component {
             id: digits
-            DigitalClock { now: face.now; look: face.look; lit: face.lit; unit: Math.min(face.dial * 1.12, (face.width - 2 * (face.driftX + face.edge)) / 2.1) }
+            DigitalClock { now: face.now; look: face.look; lit: face.lit; unit: Math.min(face.dial * 1.55, (face.width - 2 * (face.driftX + face.edge)) / 2.1) }
         }
         Component {
             id: round
             RoundClock { now: face.now; look: face.look; stone: face.stone; lit: face.lit; dim: face.dim; dial: face.dial }
         }
 
+        // The second thing to see: how long until the beach is good, or how long it still is.
+        Text {
+            id: beach
+            visible: face.wide && text !== ""
+            text: tides.beachLine
+            color: face.lit; opacity: 0.8
+            font.family: "Liberation Serif"; font.bold: true; font.pixelSize: face.digital ? clock.height * 0.19 : face.dial * 0.09
+            x: face.digital ? clock.x + clock.width - width : tides.x + (tides.width - width) / 2
+            y: face.digital ? clock.y + clock.height + face.dial * 0.12 : tides.y + tides.height + face.dial * 0.1
+        }
+
         Tides {
             id: tides
-            now: face.now; lit: face.lit; texture: face.stone ? "looks/" + face.look + "/water.png" : ""; unit: face.dial * 1.25
-            width: face.dial
+            now: face.now; lit: face.lit; texture: face.stone ? "looks/" + face.look + "/water.png" : ""
+            unit: face.dial * (face.digital ? 0.45 : 1.25)
+            letters: Math.max(12, face.dial * 0.042)
+            width: face.dial * (face.digital ? 0.55 : 1)
             x: face.digital ? face.driftX + face.edge : (clock.x - width) / 2
-            anchors.verticalCenter: parent.verticalCenter
-            opacity: face.wide ? 1 : 0
+            y: face.digital ? face.height - height - face.driftY - face.edge : (face.height - height) / 2
+            opacity: face.wide ? (face.digital ? 0.7 : 1) : 0
         }
     }
 }

@@ -1,4 +1,4 @@
-// One picture of the tide: water that rises to high tide and sinks to low tide, under the time of the next turn.
+// One picture of the tide: water that rises to high tide and sinks to low tide, under a small line about the next turn.
 import QtQuick 2.15
 import "tides.js" as Table
 
@@ -41,35 +41,30 @@ Item {
     }
     function clock(minutes) { return Qt.formatTime(new Date(Math.round(minutes / 5) * 300000), "h:mm AP") }
     visible: next > 0
-    height: words.height + unit * 0.06 + basin.height + (beach ? strip.height + unit * 0.09 : 0)
+    height: words.height + unit * 0.03 + basin.height + (beach ? strip.height + unit * 0.09 : 0)
 
     Column {
         id: words
         width: parent.width
+        // Small, and "in ... at ..." in words: a large time here was mistaken for the time of day.
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: tides.to[1] ? "HIGH TIDE" : "LOW TIDE"
+            text: (tides.to[1] ? "HIGH TIDE " : "LOW TIDE ") + tides.wait
             color: tides.lit; opacity: 0.6
-            font.family: "Hack"; font.pixelSize: tides.unit * 0.055; font.letterSpacing: tides.unit * 0.008
+            font.family: "Hack"; font.pixelSize: tides.unit * 0.045
         }
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: Qt.formatTime(new Date(tides.to[0] * 1000), "h:mm AP")
-            color: tides.lit; opacity: 0.9
-            font.family: "Liberation Serif"; font.bold: true; font.pixelSize: tides.unit * 0.15
-        }
-        Text {
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: tides.wait
+            text: "at " + Qt.formatTime(new Date(tides.to[0] * 1000), "h:mm AP")
             color: tides.lit; opacity: 0.6
-            font.family: "Hack"; font.pixelSize: tides.unit * 0.055
+            font.family: "Hack"; font.pixelSize: tides.unit * 0.045
         }
     }
 
     Canvas {
         id: basin
         anchors.top: words.bottom
-        anchors.topMargin: tides.unit * 0.06
+        anchors.topMargin: tides.unit * 0.03
         width: parent.width
         height: tides.unit * 0.85
         readonly property real level: tides.level
@@ -83,7 +78,7 @@ Item {
         // A line of waves at height y; the water is what lies under it.
         function waves(ctx, y, size, shift) {
             ctx.beginPath()
-            for (var x = 0; x <= width; x += 2) {
+            for (var x = 0; x < width + 2; x += 2) {
                 var a = x / width * 2 * Math.PI
                 ctx.lineTo(x, y + size * (Math.sin(a * 2 + shift) + 0.45 * Math.sin(a * 5 + shift * 2)))
             }
@@ -98,7 +93,7 @@ Item {
                 ctx.save()
                 ctx.clip()
                 ctx.globalAlpha = strength
-                ctx.drawImage(stuff, 0, height - width / 1.2, width, width / 1.2)
+                ctx.drawImage(stuff, (width - height * 1.2) / 2, 0, height * 1.2, height)     // fills the basin up to high tide
                 ctx.globalAlpha = 1
                 deep = ctx.createLinearGradient(0, y, 0, height)     // light from above, dark at the bottom
                 deep.addColorStop(0, "rgba(0,0,0,0.10)")
@@ -165,7 +160,7 @@ Item {
             text: "BEACH " + (strip.open ? "NOW, UNTIL " : (today ? "" : Qt.formatDate(new Date(strip.day[0] * 60000), "ddd").toUpperCase() + " ")
                   + tides.clock(strip.day[0]).slice(0, -3) + " - ") + tides.clock(strip.day[1])
             color: tides.lit; opacity: 0.6
-            font.family: "Hack"; font.pixelSize: tides.unit * 0.055
+            font.family: "Hack"; font.pixelSize: tides.unit * 0.045
         }
     }
 }

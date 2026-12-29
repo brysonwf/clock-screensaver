@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Renders the clock's glowing parts in metal frames: tinted glass that glows from inside, green like uranium glass, with Blender (Cycles): the three hands, the hub and the twelve hour figures.
+"""Renders the clock's glowing parts in metal frames: tinted glass that glows from inside, green like uranium glass, with Blender (Cycles):
+the three hands, the hub, the twelve hour figures and the digits of the digital clock.
 CLOCK_LOOK=steel glass.py OUT_FOLDER [SAMPLES]     needs bpy, numpy, scipy, pillow, shapely
 One unit = the dial's radius = SCALE pixels. Every picture is lit glass on nothing: transparent where it is dark."""
 import os
@@ -35,6 +36,7 @@ else:
 FONT = os.environ.get("CLOCK_FONT", "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf")
 HAND_BOX = (-0.2, -0.3, 0.2, 1.0)      # left, bottom, right, top; the pivot is 0, 0
 FIGURE_BOX = (-0.24, -0.24, 0.24, 0.24)
+DIGIT_BOX = (-0.42, -0.48, 0.42, 0.48)     # for the digital clock, 3.4 times as large as the figures on the dial
 HUB_BOX = (-0.2, -0.2, 0.2, 0.2)
 
 
@@ -60,11 +62,11 @@ def second_hand():
     return unary_union([needle, ring(-0.2, 0.038, 0.016)])
 
 
-def figure(text):
+def figure(text, size=0.25):
     """The outline of a number, taken from the typeface."""
     curve = bpy.data.curves.new("figure", "FONT")
     curve.body, curve.font = text, bpy.data.fonts.load(FONT, check_existing=True)
-    curve.size, curve.align_x, curve.align_y, curve.resolution_u = 0.25, "CENTER", "CENTER", 24
+    curve.size, curve.align_x, curve.align_y, curve.resolution_u = size, "CENTER", "CENTER", 24
     thing = bpy.data.objects.new("figure", curve)
     bpy.context.collection.objects.link(thing)
     mesh = thing.to_mesh()
@@ -273,6 +275,9 @@ def main():
         parts["water"] = (lambda: [("pool", solid(Point(0, 0).buffer(1.5, 8), 0.001, 0.01))], (-0.6, -0.5, 0.6, 0.5))
     for number in range(1, 13):
         parts[str(number)] = (lambda text=str(number): inlay(figure(text), 0.0022, 0.0022, 0.0014), FIGURE_BOX)
+    for sign in "0123456789:":
+        name = "digit-" + sign.replace(":", "colon")
+        parts[name] = (lambda text=sign: inlay(figure(text, 0.85), 0.0065, 0.0065, 0.0050), DIGIT_BOX)
     for name, (make, box) in parts.items():
         if only is None or name in only:
             finish(shoot(scene, camera, looks, make(), box), name, folder)

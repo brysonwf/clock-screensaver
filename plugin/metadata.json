@@ -1,0 +1,5 @@
+{
+    "KPlugin": { "Id": "glowclock", "Name": "Glow clock", "Description": "Mostly black old clock face; only the time glows", "License": "GPL-2.0", "Version": "1.0" },
+    "KPackageStructure": "Plasma/Wallpaper",
+    "X-Plasma-MainScript": "ui/main.qml"
+}

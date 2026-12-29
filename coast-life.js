@@ -1,11 +1,9 @@
 // How the coast moves, plain JavaScript without anything from Qt or KDE. t = seconds; the same t always gives the same picture.
 .pragma library
 
-function wave(n) { var v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v) }     // a fixed "random" number for n
-
-// Every movement goes round in 720 seconds, one whole strip of beach at the true speed: nothing ever jumps, a film of 12 minutes repeats without a
+// Every movement goes round in 480 seconds, one whole strip of beach at the true speed: nothing ever jumps, a film of 8 minutes repeats without a
 // seam, and the numbers for the graphics chip stay small.
-var ROUND = 720
+var ROUND = 480
 function turn(t, period) { return Math.sin(2 * Math.PI * t / period) }
 
 // Three trains of waves, 16, 12 and 24 seconds long: where each is on its way up the sand and back. They overlap and are never quite in step.
@@ -17,31 +15,31 @@ function wash(t) {
 function swell(t) { return [0.0095 * turn(t, ROUND), 0.0125 * turn(t, 24) + 0.0040 * turn(t + 8, 48)] }
 
 // What flows, in rounds of its picture: two layers of water (right, down, right, down), the slow change of the waterline, the glow in the swell.
-var RATES = [2, -1, -2, -2, 1, 24]
+var RATES = [2, -1, -2, -2, 1, 16]
 function flow(t) { return RATES.map(function(n) { var way = n * t / ROUND; return way - Math.floor(way) }) }
 
 // The camera glides to the right without end: how far it is along the strip of beach, in dials of the picture (NEAR = how close the camera is).
 var STRIP = 6.4, NEAR = 1.5
 function pan(t) { return STRIP * (t % ROUND) / ROUND }
-function glided(seconds) { return NEAR * STRIP * seconds / ROUND }
 
-// A crab, every four minutes: up out of the sand, a walk with stops, some way back, gone. room: how wide the sand is, in crab widths.
-// Answer: null, or { place: 0 to 1 across the sand, step: 0 to 7, up: 0 = not there, 1 = there, since: seconds since it came }
-var EVERY = 240
-function crab(t, room) {
-    var turn = Math.floor(t / EVERY) % (ROUND / EVERY), since = t % EVERY - 30 * wave(turn) - 20, back = wave(turn + 0.3) > 0.5, stay = 26
-    if (since < 0 || since > stay) return null
-    var walk = stroll(Math.max(0, Math.min(since, stay - 2) - 2.5), turn), far = Math.max(0.5, room - 1.3), there = walk % (2 * far)
-    var spot = there < far ? there : 2 * far - there
-    return { place: back ? 1 - spot / far : spot / far, step: Math.floor(walk * 7) % 8, since: since, up: Math.min(1, since / 2, (stay - since) / 1.5) }
+// The crab keeps its place on the wave: it walks as fast as the sand glides away below it. Now and then it rests, is carried along and catches up.
+// Answer: { off: how far it has been carried, in dials; step: which picture of its walk, 0 to STEPS - 1 }. A step takes 0.06 dials.
+var STEPS = 16, REST = 48, STEP = 0.06
+function crab(t) {
+    var pace = NEAR * STRIP / ROUND, now = t % REST, behind = now < 30 ? 0 : now < 34 ? now - 30 : now < 38 ? 38 - now : 0
+    return { off: -behind * pace, step: Math.floor(((t % ROUND) - behind) * pace / STEP * STEPS + 0.001) % STEPS }
 }
-// Distance walked in crab widths: quick for some seconds, then a stop.
-function stroll(s, turn) {
-    var gone = 0
-    for (var n = 0; s > 0 && n < 60; n++) {
-        var go = 1.6 + 2.2 * wave(turn + n * 1.7), stop = 0.7 + 2.0 * wave(turn + n * 2.3)
-        gone += 0.85 * Math.min(s, go)
-        s -= go + stop
+// The conch lies on the sand and glides away with it, until a wave picks it up, turns it, carries it back and sets it down: every 12 seconds, never quite alike.
+// Answer: { off: [right, down] in dials, turn: degrees, size, surge: how strongly the wave comes in at its place, 0 to 1 }
+var CARRY = 12
+function wave(n) { var v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v) }     // a fixed "random" number for n
+function conch(t) {
+    var pace = NEAR * STRIP / ROUND, now = t % CARRY, n = Math.floor((t % ROUND) / CARRY), share = Math.max(0, now - 7) / 5, far = share * share * (3 - 2 * share)
+    var lie = function(k) { return 34 * wave(k % (ROUND / CARRY)) - 17 }, afloat = Math.sin(Math.PI * share), come = ((now + 6) % CARRY) / 8
+    return {
+        off: [pace * (3.5 - now + CARRY * far), -0.045 * afloat], size: 1 + 0.06 * afloat, turn: lie(n) + (lie(n + 1) - lie(n)) * far + 9 * Math.sin(2 * Math.PI * share) * afloat,
+        surge: come < 1 ? Math.pow(Math.sin(Math.PI * come), 2) : 0
     }
-    return gone
 }
+// The times in the sand follow their markers, but slowly and only a little: [right, down] in dials.
+function follow(t) { return [0.022 * turn(t, 48) + 0.008 * turn(t + 9, 24), 0.010 * turn(t + 20, 48)] }

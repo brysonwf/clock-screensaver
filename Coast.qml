@@ -1,8 +1,9 @@
-// The beach from above behind the clock: dunes, sand, the waterline along the tide line, waves, plankton and now and then a crab.
+// The beach from above behind the clock: dunes, sand, the waterline along the tide line, waves, plankton, a conch and a crab.
 // The camera glides along the beach; the line only swells. It stays unseen until it has proved that it works.
 import QtQuick 2.15
 import "coast-life.js" as Life
 import "coast-shader.js" as Shader
+import "shore-scene.js" as Scene
 
 Item {
     id: coast
@@ -15,6 +16,8 @@ Item {
     readonly property var wash: Life.wash(seconds)
     readonly property real pan: Life.pan(seconds)
     readonly property var flow: Life.flow(seconds)
+    readonly property var rock: Life.conch(seconds)
+    readonly property var shell: scene.conches[0] || { x: -99999, y: 0, turn: 0 }
 
     // The line as one row of colors, for the shader.
     Canvas {
@@ -59,6 +62,7 @@ Item {
         property vector2d lift: Qt.vector2d(coast.lift[0] * coast.height / coast.unit, coast.lift[1] * coast.height / coast.unit)
         readonly property var good: coast.scene.beaches.concat([[-99999, -99000], [-99999, -99000]])
         property vector4d beach: Qt.vector4d(good[0][0] / coast.unit, good[0][1] / coast.unit, good[1][0] / coast.unit, good[1][1] / coast.unit)
+        property vector2d surge: Qt.vector2d(coast.shell.x / coast.unit + coast.rock.off[0], coast.rock.surge)
         property vector3d wash: Qt.vector3d(coast.wash[0], coast.wash[1], coast.wash[2])
     }
 
@@ -87,27 +91,33 @@ Item {
         onTriggered: small.item.grabToImage(function(shot) { trial.shot = shot; picture.source = shot.url })
     }
 
-    // The crab walks on the good stretch of sand and glides along with it.
-    Item {
-        id: crab
-        readonly property var sand: {
-            var good = coast.scene.beaches.map(function(b) { return [Math.max(coast.width * 0.06, b[0]), Math.min(coast.width * 0.94, b[1])] })
-            return good.filter(function(b) { return b[1] - b[0] > 2.4 * crab.width })[0] || null
-        }
-        readonly property real room: sand ? (sand[1] - sand[0]) * 0.8 / width : 0
-        readonly property var now: room > 1.8 ? Life.crab(coast.seconds, room) : null
-        readonly property real middle: now ? (sand[0] + sand[1]) / 2 + (now.place - 0.5) * (room - 1.3) * width : 0
-        visible: coast.works && now !== null
-        width: coast.unit * 0.27; height: width * 0.625
-        x: middle - width / 2 - (now ? Life.glided(now.since - 13) * coast.unit : 0)
-        y: now ? coast.scene.line.y(middle) - coast.unit * 0.72 - height / 2 : 0
-        opacity: now ? now.up : 0
-        clip: true
+    // Conch and crab at the start and end of a good time, on the wave and carried by its swell.
+    Repeater {
+        model: coast.works ? coast.scene.conches.length : 0
         Image {
-            source: "looks/coast/crab.png"
-            width: crab.width * 8; height: crab.height
-            x: crab.now ? -crab.now.step * crab.width : 0
-            smooth: true; mipmap: true
+            readonly property var spot: coast.scene.conches[index] || { x: -9999, y: 0, turn: 0 }
+            source: "looks/coast/conch.png"
+            width: Scene.CONCH * coast.height / 1080; height: width; smooth: true; mipmap: true; antialiasing: true
+            x: spot.x - width / 2 + coast.lift[0] * coast.height + coast.rock.off[0] * coast.unit; y: spot.y - height / 2 + coast.lift[1] * coast.height + coast.rock.off[1] * coast.unit
+            rotation: coast.rock.turn; scale: coast.rock.size
+        }
+    }
+    Repeater {
+        model: coast.works ? coast.scene.crabs.length : 0
+        Item {
+            id: crab
+            readonly property var spot: coast.scene.crabs[index] || { x: -9999, y: 0, turn: 0 }
+            readonly property var walk: Life.crab(coast.seconds)
+            width: Scene.CRAB * coast.height / 1080; height: width * 0.625
+            x: spot.x - width / 2 + coast.lift[0] * coast.height + walk.off * coast.unit; y: spot.y - height / 2 + coast.lift[1] * coast.height
+            rotation: spot.turn * 57.3
+            Item {
+                anchors.fill: parent; clip: true; layer.enabled: true; layer.smooth: true
+                Image {
+                    source: "looks/coast/crab.png"
+                    width: crab.width * Life.STEPS; height: crab.height; x: -crab.walk.step * crab.width; smooth: true; mipmap: true
+                }
+            }
         }
     }
 }

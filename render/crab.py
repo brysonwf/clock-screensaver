@@ -10,7 +10,7 @@ import numpy as np
 from mathutils import Vector
 from PIL import Image
 
-STEPS, WIDE, HIGH = 8, 256, 160     # pictures in the row, size of one; 2.56 units are its width
+STEPS, WIDE, HIGH = 16, 256, 160     # pictures in the row, size of one; 2.56 units are its width
 
 
 def shell(color, name, rough=0.42):
@@ -83,8 +83,8 @@ def crab(phase):
             limb([(x, -0.70, z + 0.035 * bend), ((x + tip[0]) / 2, -0.74, z + 0.060 * bend * big), tip], [0.040 * big, 0.028 * big, 0.006], pale)
 
 
-def picture(phase, samples):
-    bpy.ops.wm.read_factory_settings(use_empty=True)
+def light_and_camera(samples, wide, high, across):
+    """Warm light from the left, a camera straight above, and a floor that only catches shadows."""
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     chosen = bpy.context.preferences.addons["cycles"].preferences
@@ -95,13 +95,12 @@ def picture(phase, samples):
     scene.cycles.device, scene.cycles.samples = "GPU", samples
     scene.render.threads_mode, scene.render.threads = "FIXED", max(1, os.cpu_count() - 2)
     scene.render.film_transparent = True
-    scene.render.resolution_x, scene.render.resolution_y = WIDE, HIGH
+    scene.render.resolution_x, scene.render.resolution_y = wide, high
     scene.view_settings.view_transform = "Standard"
     scene.world = bpy.data.worlds.new("night")
     scene.world.use_nodes = True
     scene.world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.25, 0.42, 0.75, 1)
     scene.world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.30
-    crab(phase)
     ground = bpy.ops.mesh.primitive_plane_add(size=8)
     bpy.context.object.is_shadow_catcher = bool(ground)
     sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
@@ -109,10 +108,17 @@ def picture(phase, samples):
     sun.rotation_euler = (math.radians(20), math.radians(-24), 0)
     bpy.context.collection.objects.link(sun)
     camera = bpy.data.objects.new("camera", bpy.data.cameras.new("camera"))
-    camera.data.type, camera.data.ortho_scale = "ORTHO", 2.56
+    camera.data.type, camera.data.ortho_scale = "ORTHO", across
     camera.location = (0, -0.05, 8)
     bpy.context.collection.objects.link(camera)
     scene.camera = camera
+    return scene
+
+
+def picture(phase, samples):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    crab(phase)
+    scene = light_and_camera(samples, WIDE, HIGH, 2.56)
     path = os.path.join(tempfile.mkdtemp(), "crab.png")
     scene.render.filepath = path
     bpy.ops.render.render(write_still=True)
@@ -128,4 +134,5 @@ def main():
     print("saved crab.png", np.asarray(row).max())
 
 
-main()
+if __name__ == "__main__":
+    main()

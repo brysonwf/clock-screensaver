@@ -1,20 +1,17 @@
-// What stands on the beach picture and where: the waterline, the time at the dot, one sentence bent along the line, the good time on the sand.
+// What stands on the beach picture and where: the waterline, the time at the dot, a conch and a crab at the start and end of the good time.
 // Plain JavaScript that draws on a 2D canvas, so the lock screen (Qt) and a web page share it. Lengths in pixels of the screen.
 .pragma library
 .import "tide-rules.js" as Rules
 
 var BACK = 0.10, HOURS = 8.5         // where now stands across the screen, and how many hours are on it: always the same, nothing zooms
-var TOP = 0.305, BOTTOM = 0.80      // where the highest and lowest tide of the year lie: dunes and fence stay dry, the time fits below
+var TOP = 0.305, BOTTOM = 0.79      // where the highest and lowest tide of the year lie: dunes and fence stay dry, the time fits below
 var SAND = "#f0b878", CALM = "#d3a26c", LIGHT = "#ffe2b4", BLUE = "#3d8bf0"
+var CONCH = 160, CRAB = 170         // how wide they are at 1080
 
-// What to say now. travel: minutes to the beach. words: the long form, then the short one.
+// What counts now: the next good time and when to leave for it. travel: minutes to the beach.
 function plan(place, minute, travel) {
     var beach = Rules.nextBeach(place, minute)
-    if (!beach) return { beach: null, leave: 0, waits: false, words: [] }
-    var leave = beach[0] - travel
-    if (minute >= leave) return { beach: beach, leave: leave, waits: false, words: [travel ? "Leave now" : "Best time now"] }
-    var long = (travel ? "Leave in " : "Beach in ") + Rules.span(leave - minute).replace(" and", "")
-    return { beach: beach, leave: leave, waits: true, words: [long, long.replace(/ hours?/, " h").replace(/ minutes?/, " min")] }
+    return { beach: beach, leave: beach ? beach[0] - travel : 0, travel: travel }
 }
 
 // The waterline: at the dot stands now. minute may have a fraction; W, H = the screen. The height is the same all year.
@@ -41,6 +38,7 @@ function trail(line, away) {
         return { x: a.x + (b.x - a.x) * share, y: a.y + (b.y - a.y) * share, turn: a.turn + (b.turn - a.turn) * share, far: a.far + (b.far - a.far) * share }
     }
     return {
+        reach: function(x) { for (var i = 0; i < spots.length - 1 && spots[i].x < x; i++); return spots[i].far },       // where the way itself is at x
         farAt: function(x) { var i = Math.max(0, Math.min(spots.length - 2, Math.floor((x - from) / step))); return between(i, (x - from) / step - i).far },
         at: function(far) {
             var low = 0, high = spots.length - 1
@@ -61,47 +59,52 @@ function bend(way, text, size, start, measure, color) {
     return { letters: letters, size: size, color: color, from: start, to: start + before }
 }
 
-// Everything with its place. measure(text, size) = width. Sand-colored words stand in the sand, the time stands in the water.
+// Everything with its place. measure(text, size) = width. A conch marks the start of a good time and a crab its end, each with its time in the sand;
+// the current time stands in the water.
 function layout(place, plan, line, measure) {
-    var u = line.H / 1080, dot = { x: line.x(line.minute) }, right = line.W * 0.95 - 20 * u
-    var out = { runs: [], dot: dot, line: line, mark: null, beaches: Rules.beaches(place, line.first, line.last).map(function(b) { return [line.x(b[0]), line.x(b[1])] }) }
+    var u = line.H / 1080, dot = { x: line.x(line.minute) }, out = { runs: [], dot: dot, line: line, mark: null, conches: [], crabs: [] }
+    var found = Rules.beaches(place, line.first, line.last)
+    out.beaches = found.map(function(b) { return [line.x(b[0]), line.x(b[1])] })
     dot.y = line.y(dot.x)
-    if (plan.beach) {
-        var way = trail(line, 88 * u), mark = way.farAt(line.x(plan.leave)), said = sentence(plan, line, out, measure, u, right), spot = way.at(mark)
-        var free = said.letters[said.letters.length - 1].x + 60 * u < spot.x        // the footprints give way to the sentence
-        if (plan.waits && plan.leave < plan.beach[0] && spot.x < right && free) out.mark = spot
-        hours(place, plan, line, out, measure, u, right, said)
+    var seen = found.some(function(b) { return hours(place, b, line, out, measure, u) && plan.beach && b[0] === plan.beach[0] })
+    if (plan.beach && !seen) far(place, plan.beach, line, out, measure, u)
+    if (plan.beach && plan.travel) {
+        var way = trail(line, 170 * u), spot = way.at(way.farAt(line.x(plan.leave)))
+        if (line.minute < plan.leave && spot.x > dot.x && spot.x < line.W * 0.93) out.mark = spot      // a quiet hint when to leave
     }
     out.time = clockSpot(Rules.clock(place, Math.floor(line.minute)), line, dot, u)
     return out
 }
 
-// The sentence between the dot and the start of the good time; when that is too near, it runs on over the warm sand.
-function sentence(plan, line, out, measure, u, right) {
-    var size = 62 * u, way = trail(line, 74 * u + 0.36 * size), from = way.farAt(out.dot.x) + 50 * u, to = way.farAt(Math.min(right, line.x(Math.min(plan.beach[0], plan.leave)))) - 50 * u
-    var fits = plan.words.filter(function(text) { return measure(text, size) <= to - from })[0], text = fits || plan.words[plan.words.length - 1]
-    var run = bend(way, text, size, fits ? (from + to - measure(text, size)) / 2 : from, measure, !fits ? LIGHT : plan.waits ? CALM : SAND)
-    out.runs.push(run)
-    return run
+// One good time with its conch and crab. Answers whether both its times can be read.
+function hours(place, beach, line, out, measure, u) {
+    var size = 50 * u, left = line.W * 0.055, right = line.W * 0.945, x0 = line.x(beach[0]), x1 = line.x(beach[1]), a = Rules.clock(place, beach[0]), b = Rules.clock(place, beach[1])
+    var shore = trail(line, 34 * u), sand = trail(line, 88 * u), low = trail(line, 112 * u), wa = measure(a, size), wb = measure(b, size), from = low.reach(left), to = low.reach(right)
+    var conch = shore.farAt(x0), crab = Math.max(sand.farAt(x1), sand.farAt(x0) + 0.9 * CRAB * u)
+    var tail = low.reach(sand.at(crab).x), start = low.farAt(x0) - 0.62 * CONCH * u - wa, end = tail - 0.60 * CRAB * u - wb, beyond = tail + 0.60 * CRAB * u
+    if (low.farAt(x0) + 0.62 * CONCH * u > to - wb) return false          // so far to the right that its end has no place yet
+    if (x0 > -CONCH * u) out.conches.push(shore.at(conch))
+    if (x1 > -CRAB * u && x1 < line.W + CRAB * u) out.crabs.push(sand.at(crab))
+    // Each time stands to the left of its marker; near the left edge there is no room for that, then to the right.
+    var tight = start < from
+    if (tight) start = low.farAt(x0) + 0.62 * CONCH * u
+    if ((tight || end < low.farAt(x0) + 0.62 * CONCH * u) && beyond + wb < to) end = beyond
+    end = Math.min(end, to - wb)
+    if (x0 > left) out.runs.push(bend(low, a, size, start, measure, LIGHT))
+    if (x1 > left) out.runs.push(bend(low, b, size, end, measure, LIGHT))
+    return true
 }
 
-// Start and end of the good time in the sand. When room is short the start goes first; the end then stands higher.
-function hours(place, plan, line, out, measure, u, right, said) {
-    var size = 50 * u, x0 = line.x(plan.beach[0]), x1 = line.x(plan.beach[1]), a = Rules.clock(place, plan.beach[0]), b = Rules.clock(place, plan.beach[1])
-    var low = trail(line, 92 * u + 0.36 * size), high = trail(line, 170 * u + 0.36 * size), last = function(run) { var l = run.letters[run.letters.length - 1]; return l.x + l.wide }
-    var busy = last(said) + 20 * u, start = null, end = null
-    if (x1 <= line.W) {
-        end = bend(low, b, size, low.farAt(Math.min(x1, right)) - measure(b, size), measure, LIGHT)
-        if (end.letters[0].x - end.letters[0].wide < busy) end = bend(high, b, size, Math.max(high.farAt(out.dot.x), high.farAt(Math.min(x1, right)) - measure(b, size)), measure, LIGHT)
-    }
-    if (x0 > busy - 20 * u) start = bend(low, a, size, low.farAt(x0) + 14 * u, measure, LIGHT)
-    if (start && (last(start) > right + 20 * u || end && last(start) + 24 * u > end.letters[0].x)) start = null
-    ;[start, end].forEach(function(run) { if (run) out.runs.push(run) })
+// The next good time lies beyond the picture: its hours stand small at the far right, with the day if it is not today.
+function far(place, beach, line, out, measure, u) {
+    var size = 42 * u, way = trail(line, 104 * u), day = Rules.day(place, beach[0], line.minute)
+    var text = (day ? day.charAt(0).toUpperCase() + day.slice(1) + " " : "") + Rules.clock(place, beach[0]) + " to " + Rules.clock(place, beach[1])
+    out.runs.push(bend(way, text, size, way.reach(line.W * 0.945) - measure(text, size), measure, CALM))
 }
 
 // The time stands upright in the water under the dot, clear of the foam.
 function clockSpot(text, line, dot, u) {
-    var digits = text.split(" ")[0], unit = 166 * u, wide = 0, best = null
+    var digits = text.split(" ")[0], unit = 184 * u, wide = 0, best = null
     for (var i = 0; i < digits.length; i++) wide += unit * (digits[i] === ":" ? 0.21 : 0.42)
     var box = { digits: digits, half: text.split(" ")[1].toLowerCase(), unit: unit, wide: wide + unit * 0.42, high: unit * 0.56 }
     for (var x = line.W * 0.05 + 16 * u; x <= dot.x - 20 * u; x += 4 * u) {
@@ -114,9 +117,9 @@ function clockSpot(text, line, dot, u) {
     return box
 }
 
-// Draws it all. picture(name) gives something drawImage takes, or null.
+// Draws one of the two sheets: the "sand" with the times of the beach, or the "water" with the current time. picture(name) gives something drawImage takes, or null.
 // bare: draw the line too, where there is no living beach whose foam is the line.
-function paint(ctx, scene, picture, letters, bare) {
+function paint(ctx, scene, picture, letters, part, bare) {
     var line = scene.line, u = line.H / 1080, wide = 3.2 * u
     ctx.lineJoin = "round"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"
     function stroke(from, to, color, strength) {
@@ -126,12 +129,15 @@ function paint(ctx, scene, picture, letters, bare) {
             ctx.strokeStyle = color; ctx.lineWidth = wide * layer[0]; ctx.globalAlpha = strength * layer[1]; ctx.stroke()
         })
     }
+    if (part === "sand") {
+        if (scene.mark) footprint(ctx, scene.mark, u)
+        scene.runs.forEach(function(run) { write(ctx, run, letters) })
+        return
+    }
     if (bare) {
         stroke(-0.05 * line.W, 1.05 * line.W, BLUE, 0.5)
         scene.beaches.forEach(function(b) { if (b[1] > 0) stroke(Math.max(0, b[0]), Math.min(1.05 * line.W, b[1]), SAND, 1) })
     }
-    if (scene.mark) footprint(ctx, scene.mark, u)
-    scene.runs.forEach(function(run) { write(ctx, run, letters) })
     // Now: a small light in the foam.
     var glow = ctx.createRadialGradient(scene.dot.x, scene.dot.y, 0, scene.dot.x, scene.dot.y, 46 * u)
     glow.addColorStop(0, "rgba(235,247,255,1)"); glow.addColorStop(0.16, "rgba(190,225,255,0.95)"); glow.addColorStop(0.32, "rgba(70,150,255,0.45)")

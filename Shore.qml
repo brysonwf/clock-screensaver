@@ -18,9 +18,6 @@ Item {
     property var scene: null
     // The swell; without movement a small shift once a minute.
     readonly property var lift: moving && lives ? Life.swell(seconds) : [0.0095 * Math.sin(minute / 9), 0.0165 * Math.sin(minute / 5)]
-    onPlanChanged: page.requestPaint()
-    onLivesChanged: page.requestPaint()
-    onExactChanged: page.requestPaint()
 
     // Loaded on its own, so that a fault in it leaves the line and the words on black.
     Loader {
@@ -35,28 +32,46 @@ Item {
         }
     }
 
-    // The line, the dot and all words: painted every ten seconds, carried by the swell as one piece.
-    Canvas {
-        id: page
+    function draw(ctx, part, picture) { if (scene) Scene.paint(ctx, scene, picture, letters, part, !lives) }
+
+    // Two sheets, painted every ten seconds and carried by the swell: the times in the sand and the time in the water.
+    component Sheet: Canvas {
+        property string part
+        property var off: [0, 0]
         readonly property real free: Math.ceil(shore.height * 0.03)
-        readonly property var names: ["am", "pm", "digit-colon"].concat([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(function(n) { return "digit-" + n }))
+        readonly property var redraw: [shore.scene, shore.lives]
         width: shore.width + 2 * free; height: shore.height + 2 * free
-        x: shore.lift[0] * shore.height - free; y: shore.lift[1] * shore.height - free
+        x: shore.lift[0] * shore.height + off[0] - free; y: shore.lift[1] * shore.height + off[1] - free
         smooth: true
         function file(name) { return Qt.resolvedUrl("looks/tubes/small/" + name + ".png") }
-        Component.onCompleted: names.forEach(function(name) { loadImage(file(name)) })
+        Component.onCompleted: if (part === "water") shore.names.forEach(function(name) { loadImage(file(name)) })
         onImageLoaded: requestPaint()
+        onRedrawChanged: requestPaint()
         onWidthChanged: requestPaint()
         onHeightChanged: requestPaint()
         onPaint: {
-            if (shore.width < 10) return
             var ctx = getContext("2d")
             ctx.reset()
             ctx.translate(free, free)
+            shore.draw(ctx, part, function(name) { return isImageLoaded(file(name)) ? file(name) : null })
+        }
+    }
+    readonly property var names: ["am", "pm", "digit-colon"].concat([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(function(n) { return "digit-" + n }))
+    readonly property var follow: moving && lives ? Life.follow(seconds) : [0, 0]
+    Sheet { part: "sand"; off: [shore.follow[0] * shore.height * 0.42, shore.follow[1] * shore.height * 0.42] }
+    Sheet { part: "water" }
+
+    // Only measures the words and settles what stands where.
+    Canvas {
+        id: page
+        width: 1; height: 1
+        readonly property var again: [shore.plan, shore.exact, shore.width, shore.height, shore.letters]
+        onAgainChanged: requestPaint()
+        onPaint: {
+            if (shore.width < 10) return
+            var ctx = getContext("2d")
             var measure = function(text, size) { ctx.font = Math.round(size) + "px '" + shore.letters + "'"; return ctx.measureText(text).width * size / Math.round(size) }
-            var scene = Scene.layout(shore.place, shore.plan, Scene.line(shore.place, shore.exact, shore.width, shore.height), measure)
-            Scene.paint(ctx, scene, function(name) { return isImageLoaded(file(name)) ? file(name) : null }, shore.letters, !shore.lives)
-            shore.scene = scene
+            shore.scene = Scene.layout(shore.place, shore.plan, Scene.line(shore.place, shore.exact, shore.width, shore.height), measure)
         }
     }
 }

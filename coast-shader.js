@@ -20,20 +20,16 @@ uniform highp vec2 change;      // the same for the shape of the waterline and t
 uniform highp float here;       // where now is
 uniform highp vec2 lift;        // where the swell has carried the waterline
 uniform highp vec4 beach;       // start and end of two good times; an unused one lies far outside
+uniform highp vec2 surge;       // the wave that carries the conch: where, and how strong
 uniform highp vec3 wash;        // where three trains of waves are on their way up the sand and back
 
 float line(float n) {            // read at the middle of a dot, as chips round what lies between two dots
     vec4 v = texture2D(curveTop, vec2((n + 0.5) / 1024.0, 0.5));
     return (v.r + v.g / 255.0) * size.y;
 }
-// The golden edge of the good time: half its width, its brightness, how far its light reaches. Lengths in dials, 0.01 = 4.5 pixels at 1080.
-const float GOLD_WIDTH = 0.018, GOLD_LIGHT = 1.25, GOLD_HALO = 0.075;
-float gold(vec2 ends, float x, float s) {
-    float on = smoothstep(ends.x - 0.006, ends.x + 0.006, x) * (1.0 - smoothstep(ends.y - 0.006, ends.y + 0.006, x));
-    float a = length(vec2(x - ends.x, s)), b = length(vec2(x - ends.y, s)), off = max(max(ends.x - x, x - ends.y), 0.0);
-    float core = 1.0 - smoothstep(GOLD_WIDTH * 0.55, GOLD_WIDTH * 1.25, abs(s)), spots = exp(-min(a, b) * min(a, b) / 0.0016);
-    return on * core + 0.42 * exp(-length(vec2(off, s)) / GOLD_HALO) + 1.6 * spots;
-}
+// The foam along the good time: how far it reaches into the water (dials, 0.01 = 4.5 pixels at 1080), how white it is, how white the foam elsewhere is.
+const float FOAM_WIDE = 0.15, FOAM_LIGHT = 1.0, FOAM_ELSEWHERE = 0.55;
+float between(vec2 ends, float x) { return smoothstep(ends.x - 0.06, ends.x + 0.08, x) * (1.0 - smoothstep(ends.y - 0.12, ends.y + 0.06, x)); }
 float within(vec2 ends, float x) { return smoothstep(ends.x - 0.22, ends.x + 0.28, x) * (1.0 - smoothstep(ends.y - 0.28, ends.y + 0.22, x)); }
 
 // One train of waves: a row of tongues, each with its own moment and strength. x = how far up it reaches, y = how fast it runs, z = its middle.
@@ -58,7 +54,7 @@ void main() {
     float slow = texture2D(foam, vec2(along * 0.15625, change.x)).g, bent = along + 0.8 * slow;
     vec3 t1 = tongues(bent * 0.9375, wash.x, 0.115, 6.0), t2 = tongues(bent * 1.71875 + 0.37, wash.y, 0.085, 11.0), t3 = tongues(bent * 0.625 + 0.71, wash.z, 0.12, 4.0);
     float base = d + 0.045 + (texture2D(foam, vec2(along * 0.625, 0.37)).g - 0.5) * 0.05 - 0.05;
-    float s1 = base + t1.x, s2 = base + t2.x, s3 = base + t3.x, s = max(s1, max(s2, s3)), highest = -0.115 * max(t1.z, t3.z) * 0.9;
+    float s1 = base + t1.x, s2 = base + t2.x, s3 = base + t3.x, s4 = base + 0.12 * surge.y * exp(-(rowx - surge.x) * (rowx - surge.x) * 9.0), s = max(max(s1, s4), max(s2, s3)), highest = -0.115 * max(t1.z, t3.z) * 0.9;
     float run = max(t1.x, max(t2.x, t3.x)) * 8.0, speed = max(quick(s - s1, t1), max(quick(s - s2, t2), quick(s - s3, t3)));
     vec4 bits = texture2D(foam, land2 * 1.09375), fine = texture2D(foam, vec2(along * 2.34375 + 0.3, land2.y * 2.3 - 0.06 * run));
 
@@ -89,12 +85,16 @@ void main() {
 
     // The breaking edge: a thin line of foam, lace behind it, and its own blue light while it runs up.
     float edge = rim(s1, t1) + rim(s2, t2) + rim(s3, t3), trail = smoothstep(0.0, 0.03, s) * (1.0 - smoothstep(0.10, 0.34, base));
-    color += vec3(0.50, 0.60, 0.70) * (min(edge, 1.2) * (0.30 + 0.80 * fine.r) + trail * (bits.r * 0.42 + fine.r * 0.16) * (0.40 + 0.60 * min(run, 1.0)));
+    float live = max(between(beach.xy, rowx), between(beach.zw, rowx)), calm = mix(FOAM_ELSEWHERE, 1.0, live);
+    color += vec3(0.44, 0.58, 0.74) * calm * (min(edge, 1.2) * (0.30 + 0.80 * fine.r) + trail * (bits.r * 0.42 + fine.r * 0.16) * (0.40 + 0.60 * min(run, 1.0)));
     color += blue * (exp(-abs(s - 0.02) * 16.0) * (0.12 + 0.55 * speed) * (0.5 + 0.5 * bits.r));
 
-    // The edge of the good time in warm gold, with the foam's structure still in it.
-    float shine = max(gold(beach.xy, rowx, s), gold(beach.zw, rowx, s)) * GOLD_LIGHT;
-    color = mix(color, vec3(1.0, 0.66, 0.24) * (0.75 + 0.35 * fine.r) + vec3(0.25, 0.22, 0.14) * bits.r, min(shine, 1.0) * 0.95) + vec3(0.30, 0.17, 0.04) * max(shine - 1.0, 0.0);
+    // Along the good time the foam is thick, white and a little warm: bubbles close together at the edge, torn lace behind.
+    float froth = smoothstep(-0.004, 0.012, s) * exp(-max(s, 0.0) / FOAM_WIDE) * live;
+    float lumps = texture2D(foam, vec2(along * 3.90625 + 0.1, land2.y * 3.9 - 0.10 * run)).r;
+    float thick = smoothstep(0.10, 0.85, bits.r * 0.75 + fine.r * 0.65 + lumps * 0.45 + 0.75 * exp(-max(s, 0.0) * 26.0) + 0.12 * run - 0.12);
+    color = mix(color, vec3(1.0, 0.95, 0.86) * (0.70 + 0.25 * fine.r + 0.15 * lumps), min(froth * thick * 1.5 * FOAM_LIGHT, 0.96));
+    color += vec3(0.22, 0.20, 0.17) * exp(-abs(s) * 14.0) * live;
 
     // Dimmer in the past, dark toward the edges of the screen.
     color *= 0.62 + 0.38 * smoothstep(here - 0.3, here + 0.3, rowx);

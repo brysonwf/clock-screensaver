@@ -22,7 +22,7 @@ Lock the screen (Meta+L) to see it. `./install.sh back` returns to the standard 
 
     ./tides.sh STATION && ./install.sh
 
-shows the next high and low tide left of the dial, with the time until each. STATION is the number of a
+shows water left of the dial that rises and sinks with the tide, under the time of the next high or low tide. STATION is the number of a
 [NOAA tide station](https://tidesandcurrents.noaa.gov/tide_predictions.html). The times up to the end of next year are fetched once; the clock itself never goes online.
 `./tides.sh off && ./install.sh` removes them.
 

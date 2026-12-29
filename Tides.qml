@@ -1,4 +1,4 @@
-// The next high and low tide, how long until each, and where the water stands between them now.
+// One picture of the tide: water that rises to high tide and sinks to low tide, under the time of the next turn.
 import QtQuick 2.15
 import "tides.js" as Table
 
@@ -6,7 +6,6 @@ Item {
     id: tides
     property date now
     property color lit
-    property color dim
     property real unit: 100
     readonly property int minute: Math.floor(now.getTime() / 60000)
     readonly property int next: {
@@ -14,69 +13,91 @@ Item {
             if (Table.list[i][0] > minute * 60) return i
         return -1
     }
-    visible: next > 0 && next + 1 < Table.list.length
-    height: rows.height
-
-    function at(i) { return visible ? Table.list[i] : [0, 0] }
-    function left(when) {
-        var minutes = Math.max(0, Math.round(when / 60) - minute)
+    readonly property var from: next > 0 ? Table.list[next - 1] : [0, 0]
+    readonly property var to: next > 0 ? Table.list[next] : [1, 0]
+    // Between two tides the water follows half a cosine: 0 = low, 1 = high.
+    readonly property real level: {
+        var share = (minute * 60 - from[0]) / (to[0] - from[0])
+        return from[1] + (to[1] - from[1]) * (1 - Math.cos(Math.PI * share)) / 2
+    }
+    readonly property string wait: {
+        var minutes = Math.max(0, Math.round(to[0] / 60) - minute)
         return "in " + (minutes >= 60 ? Math.floor(minutes / 60) + " h " : "") + minutes % 60 + " min"
     }
+    visible: next > 0
+    height: words.height + unit * 0.06 + basin.height
 
     Column {
-        id: rows
+        id: words
         width: parent.width
-        spacing: tides.unit * 0.09
-        Repeater {
-            model: 2
-            Column {
-                readonly property var tide: tides.at(tides.next + index)
-                width: rows.width
-                Text {
-                    text: parent.tide[1] ? "HIGH TIDE" : "LOW TIDE"
-                    color: tides.lit; opacity: index ? 0.35 : 0.6
-                    font.family: "Hack"; font.pixelSize: tides.unit * 0.055; font.letterSpacing: tides.unit * 0.008
-                }
-                Text {
-                    text: Qt.formatTime(new Date(parent.tide[0] * 1000), "h:mm AP")
-                    color: tides.lit; opacity: index ? 0.4 : 0.9
-                    font.family: "Liberation Serif"; font.bold: true; font.pixelSize: tides.unit * 0.15
-                }
-                Text {
-                    text: tides.left(parent.tide[0])
-                    color: tides.lit; opacity: index ? 0.35 : 0.6
-                    font.family: "Hack"; font.pixelSize: tides.unit * 0.055
-                }
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: tides.to[1] ? "HIGH TIDE" : "LOW TIDE"
+            color: tides.lit; opacity: 0.6
+            font.family: "Hack"; font.pixelSize: tides.unit * 0.055; font.letterSpacing: tides.unit * 0.008
+        }
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: Qt.formatTime(new Date(tides.to[0] * 1000), "h:mm AP")
+            color: tides.lit; opacity: 0.9
+            font.family: "Liberation Serif"; font.bold: true; font.pixelSize: tides.unit * 0.15
+        }
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: tides.wait
+            color: tides.lit; opacity: 0.6
+            font.family: "Hack"; font.pixelSize: tides.unit * 0.055
+        }
+    }
+
+    Canvas {
+        id: basin
+        anchors.bottom: parent.bottom
+        width: parent.width
+        height: tides.unit * 0.85
+        readonly property real level: tides.level
+        onLevelChanged: requestPaint()
+        onWidthChanged: requestPaint()
+        onHeightChanged: requestPaint()
+
+        // A line of waves at height y; the water is what lies under it.
+        function waves(ctx, y, size, shift) {
+            ctx.beginPath()
+            for (var x = 0; x <= width; x += 2) {
+                var a = x / width * 2 * Math.PI
+                ctx.lineTo(x, y + size * (Math.sin(a * 2 + shift) + 0.45 * Math.sin(a * 5 + shift * 2)))
             }
         }
-        Canvas {
-            id: wave
-            width: rows.width
-            height: tides.unit * 0.24
-            readonly property int minute: tides.minute
-            onMinuteChanged: requestPaint()
-            onWidthChanged: requestPaint()
-            onPaint: {
-                var ctx = getContext("2d")
-                ctx.reset()
-                if (!tides.visible) return
-                // From the last tide to the one after next; between two tides the water follows half a cosine.
-                var a = tides.at(tides.next - 1), b = tides.at(tides.next), c = tides.at(tides.next + 1), pad = tides.unit * 0.03
-                function spot(t) {
-                    var p = t < b[0] ? a : b, q = t < b[0] ? b : c, share = (t - p[0]) / (q[0] - p[0])
-                    var level = p[1] + (q[1] - p[1]) * (1 - Math.cos(Math.PI * share)) / 2
-                    return [pad + (width - 2 * pad) * (t - a[0]) / (c[0] - a[0]), pad + (height - 2 * pad) * (1 - level)]
-                }
-                ctx.strokeStyle = tides.lit
-                ctx.globalAlpha = 0.3
-                ctx.lineWidth = tides.unit * 0.008
-                ctx.beginPath()
-                for (var i = 0; i <= 80; i++) { var s = spot(a[0] + (c[0] - a[0]) * i / 80); i ? ctx.lineTo(s[0], s[1]) : ctx.moveTo(s[0], s[1]) }
-                ctx.stroke()
-                var here = spot(tides.minute * 60)
-                ctx.globalAlpha = 0.95
-                ctx.fillStyle = tides.lit
-                ctx.beginPath(); ctx.arc(here[0], here[1], tides.unit * 0.02, 0, 2 * Math.PI); ctx.fill()
+        function water(ctx, y, size, shift, strength) {
+            waves(ctx, y, size, shift)
+            ctx.lineTo(width, height); ctx.lineTo(0, height); ctx.closePath()
+            var deep = ctx.createLinearGradient(0, y, 0, height)
+            deep.addColorStop(0, Qt.rgba(tides.lit.r * 0.42, tides.lit.g * 0.42, tides.lit.b * 0.42, strength))
+            deep.addColorStop(1, Qt.rgba(tides.lit.r * 0.05, tides.lit.g * 0.07, tides.lit.b * 0.05, strength))
+            ctx.fillStyle = deep
+            ctx.fill()
+        }
+
+        onPaint: {
+            var ctx = getContext("2d"), size = tides.unit * 0.013
+            ctx.reset()
+            // Low tide still has some water, high tide stays under the marks at the top.
+            var top = height * 0.07, bottom = height * 0.86
+            var y = bottom - (bottom - top) * level
+            water(ctx, y - size * 1.2, size * 1.2, 2.1, 0.45)
+            water(ctx, y, size, 0.4, 1)
+            waves(ctx, y, size, 0.4)
+            ctx.strokeStyle = tides.lit
+            ctx.globalAlpha = 0.75
+            ctx.lineWidth = tides.unit * 0.006
+            ctx.stroke()
+            // Small marks at the sides: how high it gets and how low.
+            ctx.globalAlpha = 0.35
+            ctx.fillStyle = tides.lit
+            var marks = [top, bottom]
+            for (var i = 0; i < 2; i++) {
+                ctx.fillRect(0, marks[i], tides.unit * 0.05, tides.unit * 0.006)
+                ctx.fillRect(width - tides.unit * 0.05, marks[i], tides.unit * 0.05, tides.unit * 0.006)
             }
         }
     }

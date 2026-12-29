@@ -9,6 +9,9 @@ Rectangle {
     property color lit: "#96ff46"
     property color dim: "#20251f"
     readonly property real dial: Math.min(width, height) * 0.42
+    // With tides on the left the clock stands on the right; alone it is in the middle. A narrow screen has room for the clock only.
+    readonly property bool wide: tides.visible && width > 3.6 * dial
+    readonly property real middle: wide ? width - dial * 1.18 : width / 2
     readonly property int hours: now.getHours() % 12
     readonly property int minutes: now.getMinutes()
 
@@ -25,7 +28,7 @@ Rectangle {
     component Hand: Glass {
         property real turn: 0
         readonly property real pivot: height / 1.3
-        x: (face.width - width) / 2
+        x: face.middle - width / 2
         y: face.height / 2 - pivot
         transform: Rotation { origin.x: width / 2; origin.y: pivot; angle: turn }
     }
@@ -36,13 +39,15 @@ Rectangle {
         anchors.fill: parent
         readonly property int minuteOfDay: face.now.getHours() * 60 + face.minutes
         onMinuteOfDayChanged: requestPaint()
+        readonly property real middle: face.middle
+        onMiddleChanged: requestPaint()
         onWidthChanged: requestPaint()
         onHeightChanged: requestPaint()
 
         onPaint: {
             var ctx = getContext("2d"), r = face.dial, m = face.minutes
             ctx.reset()
-            ctx.translate(width / 2, height / 2)
+            ctx.translate(face.middle, height / 2)
             ctx.textAlign = "center"
             ctx.textBaseline = "middle"
             // The whole ring glows a little; the segments near the minute hand are the bright ones.
@@ -78,21 +83,20 @@ Rectangle {
     Glass {
         readonly property real way: face.hours * Math.PI / 6
         source: "glass/" + (face.hours === 0 ? 12 : face.hours) + ".png"
-        x: face.width / 2 + Math.sin(way) * face.dial * 0.695 - width / 2
+        x: face.middle + Math.sin(way) * face.dial * 0.695 - width / 2
         y: face.height / 2 - Math.cos(way) * face.dial * 0.695 - height / 2
     }
     Hand { source: "glass/hour.png"; turn: face.hours * 30 + face.minutes / 2 }
     Hand { source: "glass/minute.png"; turn: face.minutes * 6 }
     Hand { source: "glass/second.png"; turn: face.now.getSeconds() * 6 }
-    Glass { source: "glass/hub.png"; anchors.centerIn: parent }
+    Glass { source: "glass/hub.png"; x: face.middle - width / 2; y: (face.height - height) / 2 }
 
-    // Tides stand in the empty space left of the dial, when there is room and tides.sh has been run.
     Tides {
-        readonly property real room: (face.width - 2 * face.dial) / 2
-        now: face.now; lit: face.lit; dim: face.dim; unit: face.dial
-        width: face.dial * 0.62
-        x: (room - width) / 2
+        id: tides
+        now: face.now; lit: face.lit; unit: face.dial * 1.25
+        width: face.dial * 1.0
+        x: (face.middle - face.dial - width) / 2
         anchors.verticalCenter: parent.verticalCenter
-        opacity: room > width * 1.15 ? 1 : 0
+        opacity: face.wide ? 1 : 0
     }
 }

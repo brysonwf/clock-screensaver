@@ -21,7 +21,17 @@ LOOKS = {
     "uranium": ((0.80, 0.80, 0.76), (0.62, 0.95, 0.22), (0.34, 1.0, 0.04), 1.1, 0.9, 0.80),
     "brass": ((0.90, 0.62, 0.26), (0.30, 0.86, 0.34), (0.20, 1.0, 0.05), 1.5, 1.35, 0.55),
 }
-METAL, TINT, LAMP, POWER, THIN, HALO = LOOKS[os.environ.get("CLOCK_LOOK", "steel")]
+# Polished stone instead of glass and lamp: frame, dark grain, light grain, glow of the light grain, its strength, reach of the glow.
+STONES = {
+    "granite": ((0.62, 0.64, 0.60), (0.012, 0.050, 0.010), (0.26, 0.62, 0.14), (0.30, 1.0, 0.06), 0.22, 0.10),
+    "jade": ((0.80, 0.72, 0.52), (0.050, 0.230, 0.050), (0.30, 0.66, 0.24), (0.24, 1.0, 0.12), 0.16, 0.14),
+    "lume": ((0.70, 0.70, 0.66), (0.140, 0.300, 0.060), (0.52, 0.80, 0.24), (0.42, 1.0, 0.08), 0.42, 0.18),
+}
+LOOK = os.environ.get("CLOCK_LOOK", "uranium")
+if LOOK in STONES:
+    METAL, DARK, LIGHT, SHINE, POWER, HALO = STONES[LOOK]
+else:
+    METAL, TINT, LAMP, POWER, THIN, HALO = LOOKS[LOOK]
 FONT = os.environ.get("CLOCK_FONT", "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf")
 HAND_BOX = (-0.2, -0.3, 0.2, 1.0)      # left, bottom, right, top; the pivot is 0, 0
 FIGURE_BOX = (-0.24, -0.24, 0.24, 0.24)
@@ -77,7 +87,48 @@ def surface(name, kind, **values):
     return material
 
 
+def stone(name, dark, light_grain, shine, power, grain, polish=0.9):
+    """Grainy stone under a polished clear surface; the light grains glow a little of their own."""
+    material = bpy.data.materials.new(name)
+    material.use_nodes = True
+    nodes, links = material.node_tree.nodes, material.node_tree.links
+    body = nodes["Principled BSDF"]
+    place = nodes.new("ShaderNodeTexCoord")
+    speck = nodes.new("ShaderNodeTexNoise")
+    speck.inputs["Scale"].default_value, speck.inputs["Detail"].default_value = grain, 8
+    speck.inputs["Roughness"].default_value = 0.75
+    links.new(place.outputs["Object"], speck.inputs["Vector"])
+    sharp = nodes.new("ShaderNodeValToRGB")
+    sharp.color_ramp.elements[0].position, sharp.color_ramp.elements[1].position = 0.40, 0.66
+    links.new(speck.outputs[0], sharp.inputs[0])
+    paint = nodes.new("ShaderNodeValToRGB")
+    paint.color_ramp.elements[0].color, paint.color_ramp.elements[1].color = (*dark, 1), (*light_grain, 1)
+    links.new(sharp.outputs[0], paint.inputs[0])
+    links.new(paint.outputs[0], body.inputs["Base Color"])
+    glow = nodes.new("ShaderNodeMath")
+    glow.operation = "MULTIPLY"
+    glow.inputs[1].default_value = power
+    links.new(sharp.outputs[0], glow.inputs[0])
+    links.new(glow.outputs[0], body.inputs["Emission Strength"])
+    body.inputs["Emission Color"].default_value = (*shine, 1)
+    bump = nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value, bump.inputs["Distance"].default_value = 0.35, 0.0015
+    links.new(speck.outputs[0], bump.inputs["Height"])
+    links.new(bump.outputs[0], body.inputs["Normal"])
+    body.inputs["Roughness"].default_value = 0.42
+    body.inputs["Coat Weight"].default_value, body.inputs["Coat Roughness"].default_value = polish, 0.07
+    if not polish:
+        body.inputs["Roughness"].default_value, body.inputs["Specular IOR Level"].default_value = 0.9, 0.1
+    return material
+
+
 def surfaces():
+    if LOOK in STONES:
+        return {
+            "metal": surface("steel", "ShaderNodeBsdfAnisotropic", Color=(*METAL, 1), Roughness=0.22),
+            "stone": stone("stone", DARK, LIGHT, SHINE, POWER, 170),
+            "slab": stone("slab", (0.004, 0.005, 0.004), (0.050, 0.058, 0.048), SHINE, 0.0, 60, 0),
+        }
     return {
         "metal": surface("steel", "ShaderNodeBsdfAnisotropic", Color=(*METAL, 1), Roughness=0.16),
         "glass": surface("tinted", "ShaderNodeBsdfGlass", Color=(*TINT, 1), Roughness=0.02, IOR=1.52),
@@ -109,6 +160,8 @@ def solid(shape, bevel, depth, z=0.0):
 def inlay(shape, wall, dome, core):
     """Metal frame, tinted glass set into it, and the glowing part inside the glass."""
     inner = shape.buffer(-wall, join_style="mitre", mitre_limit=8)
+    if LOOK in STONES:
+        return [("metal", solid(shape.difference(inner), wall * 0.32, 0.010)), ("stone", solid(inner.buffer(-0.0002), dome * 0.8, 0.008))]
     lamp = inner.buffer(-core * THIN, join_style="mitre", mitre_limit=8)
     lamp = lamp.buffer(-0.0012).buffer(0.0012)     # no slivers: their edges would shoot out as stray lines
     return [("metal", solid(shape.difference(inner), wall * 0.32, 0.010)),
@@ -149,9 +202,10 @@ def set_up(samples):
     scene.view_settings.view_transform = "Raw"
     scene.render.image_settings.file_format, scene.render.image_settings.color_depth = "OPEN_EXR", "32"
     # Long strips left and right: they draw one clean line of light down each hand.
-    light((-1.9, 0.5, 1.7), (0.45, 5), 150)
-    light((2.0, 0.2, 0.7), (0.2, 5), 40)
-    light((0.3, 3.0, 2.2), (2.0, 0.4), 50)
+    share = 0.10 if LOOK in STONES else 1
+    light((-1.9, 0.5, 1.7), (0.45, 5), 150 * share)
+    light((2.0, 0.2, 0.7), (0.2, 5), 40 * share)
+    light((0.3, 3.0, 2.2), (2.0, 0.4), 50 * share)
     camera = bpy.data.objects.new("camera", bpy.data.cameras.new("camera"))
     camera.data.type = "ORTHO"
     bpy.context.collection.objects.link(camera)
@@ -213,6 +267,8 @@ def main():
         "second": (lambda: inlay(second_hand(), 0.0022, 0.0018, 0.0016), HAND_BOX),
         "hub": (lambda: inlay(Point(0, 0).buffer(0.046, 64), 0.012, 0.012, 0.012), HUB_BOX),
     }
+    if LOOK in STONES:
+        parts["dial"] = (lambda: [("slab", solid(Point(0, 0).buffer(1.05, 256), 0.012, 0.01, -0.06))], (-1.1, -1.1, 1.1, 1.1))
     for number in range(1, 13):
         parts[str(number)] = (lambda text=str(number): inlay(figure(text), 0.0022, 0.0022, 0.0014), FIGURE_BOX)
     for name, (make, box) in parts.items():

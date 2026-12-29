@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Renders every look and puts one whole clock per look into a folder to choose from: looks.py OUT_FOLDER [SAMPLES]"""
+"""Renders every look and puts one whole clock per look into a folder to choose from: looks.py OUT_FOLDER [SAMPLES] [LOOK,LOOK]"""
 import math
 import os
 import re
@@ -27,6 +27,9 @@ def put(canvas, part, angle=0.0, at=(0, 0), pivot=(0.5, 0.5)):
 
 def clock(folder, lit):
     canvas = Image.new("RGB", (WIDTH, HEIGHT))
+    stone = os.path.exists(f"{folder}/dial.png")
+    if stone:
+        put(canvas, Image.open(f"{folder}/dial.png"))
     draw = ImageDraw.Draw(canvas)
     big = ImageFont.truetype("LiberationSerif-Bold.ttf", round(R * 0.21))
     small = ImageFont.truetype("Hack-Regular.ttf", round(R * 0.07))
@@ -34,12 +37,12 @@ def clock(folder, lit):
         a = math.radians(i * 6)
         # The whole ring glows a little; the segments near the minute hand are the bright ones.
         away = min((i - MINUTE) % 60, (MINUTE - i) % 60)
-        level = 0.20 + 0.80 * math.exp(-((away / 2.6) ** 2))
+        level = 0.20 + (0.50 if stone else 0.80) * math.exp(-((away / 2.6) ** 2))
         color = tuple(round(c * level) for c in lit)
         near = 1 - (0.055 if i % 5 == 0 else 0.032)
         ends = [(WIDTH / 2 + math.sin(a) * d * R, HEIGHT / 2 - math.cos(a) * d * R) for d in (near, 1)]
         draw.line(ends, fill=color, width=round(R * 0.02))
-    for reach, share in ((0.010, 0.9), (0.030, 0.8)):
+    for reach, share in ((0.006, 0.25),) if stone else ((0.010, 0.9), (0.030, 0.8)):
         soft = canvas.filter(ImageFilter.GaussianBlur(R * reach))
         canvas.paste(ImageChops.add(canvas, soft.point(lambda v, share=share: round(v * share))))
     for k in range(12):
@@ -61,10 +64,12 @@ def main():
     out, samples = sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "256"
     with open(os.path.join(HERE, "glass.py"), encoding="utf-8") as handle:
         looks = re.findall(r'^    "(\w+)": \(\(', handle.read(), re.MULTILINE)
+    if len(sys.argv) > 3:
+        looks = sys.argv[3].split(",")
     sheet = Image.new("RGB", (1920, 1080))
     for n, look in enumerate(looks):
         parts = os.path.join(out, "parts", look)
-        subprocess.run([sys.executable, os.path.join(HERE, "glass.py"), parts, samples], check=True, env={**os.environ, "CLOCK_LOOK": look})
+        subprocess.run([sys.executable, os.path.join(HERE, "glass.py"), parts, samples, f"hour,minute,second,hub,dial,{HOUR}"], check=True, env={**os.environ, "CLOCK_LOOK": look})
         picture = clock(parts, (150, 255, 70) if look == "uranium" else (105, 255, 75))
         picture.save(os.path.join(out, f"{n + 1}-{look}.png"))
         sheet.paste(picture.resize((960, 540), Image.LANCZOS), (n % 2 * 960, n // 2 * 540))

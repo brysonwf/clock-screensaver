@@ -29,17 +29,19 @@ function crab(t) {
     var pace = NEAR * STRIP / ROUND, now = t % REST, behind = now < 30 ? 0 : now < 34 ? now - 30 : now < 38 ? 38 - now : 0
     return { off: -behind * pace, step: Math.floor(((t % ROUND) - behind) * pace / STEP * STEPS + 0.001) % STEPS }
 }
-// The conch lies on the sand and glides away with it, until a wave picks it up, turns it, carries it back and sets it down: every 12 seconds, never quite alike.
+// The conch lies on the sand and glides away with it, until a wave picks it up, turns it, carries it back and sets it down: every 12 seconds, in four different ways.
 // Answer: { off: [right, down] in dials, turn: degrees, size, surge: how strongly the wave comes in at its place, 0 to 1 }
 var CARRY = 12
 function wave(n) { var v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v) }     // a fixed "random" number for n
 function conch(t) {
     var pace = NEAR * STRIP / ROUND, now = t % CARRY, n = Math.floor((t % ROUND) / CARRY), share = Math.max(0, now - 7) / 5, far = share * share * (3 - 2 * share)
-    var lie = function(k) { return 34 * wave(k % (ROUND / CARRY)) - 17 }, afloat = Math.sin(Math.PI * share), come = ((now + 6) % CARRY) / 8
+    var lie = function(k) { return 34 * wave(k % 4 + 3) - 17 }, afloat = Math.sin(Math.PI * share), come = ((now + 6) % CARRY) / 8
     return {
         off: [pace * (3.5 - now + CARRY * far), -0.045 * afloat], size: 1 + 0.06 * afloat, turn: lie(n) + (lie(n + 1) - lie(n)) * far + 9 * Math.sin(2 * Math.PI * share) * afloat,
         surge: come < 1 ? Math.pow(Math.sin(Math.PI * come), 2) : 0
     }
 }
+// The buoy rocks in the swell: [right, down] in dials, turn in degrees.
+function buoy(t) { return { off: [0.016 * turn(t, 24) + 0.007 * turn(t + 4, 16), 0.016 * turn(t + 2, 12) + 0.008 * turn(t, 16)], turn: 2.2 * turn(t, 12) + 1.4 * turn(t + 3, 16) } }
 // The times in the sand follow their markers, but slowly and only a little: [right, down] in dials.
 function follow(t) { return [0.022 * turn(t, 48) + 0.008 * turn(t + 9, 24), 0.010 * turn(t + 20, 48)] }

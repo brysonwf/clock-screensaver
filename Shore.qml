@@ -28,7 +28,7 @@ Item {
         onLoaded: {
             item.scene = Qt.binding(function() { return shore.scene })
             item.lift = Qt.binding(function() { return shore.lift }); item.unit = Qt.binding(function() { return shore.height * 0.42 })
-            item.seconds = Qt.binding(function() { return shore.seconds })
+            item.letters = Qt.binding(function() { return shore.letters }); item.seconds = Qt.binding(function() { return shore.seconds })
         }
     }
 

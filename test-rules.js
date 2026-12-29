@@ -52,6 +52,7 @@ for (const p of [winter, late]) for (let m = at("2026-12-28T05:10"); m < at("202
         assert(l.x > 90 && l.x < 1850 && l.y > 50 && l.y < 1020, `letter outside at ${when}: ${l.x} ${l.y}`)
         assert(l.y < s.line.y(l.x) - 50, "a word is not in the sand at " + when)
     }))
+    s.buoys.forEach(b => assert(b.x - 160 > t.x + t.wide - 10 && b.x + 160 < 1830 && b.y + 90 < 1045, `the buoy is in the way at ${when}: ${b.x} ${b.y}`))
     assert(s.runs.length > 0, "no beach time on the screen at " + when)
     s.runs.forEach((a, i) => s.runs.slice(i + 1).forEach(b => a.letters.forEach(l => b.letters.forEach(k =>
         assert(Math.hypot(l.x - k.x, l.y - k.y) > 26, "two times lie on each other at " + when)))))

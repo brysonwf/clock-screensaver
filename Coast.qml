@@ -11,6 +11,7 @@ Item {
     property var lift: [0, 0]       // the swell, in heights of the screen
     property real unit: 100
     property real seconds: 0
+    property string letters
     property bool works: false      // set by the trial below
     readonly property string look: Shader.source
     readonly property var wash: Life.wash(seconds)
@@ -117,6 +118,27 @@ Item {
                     source: "looks/coast/crab.png"
                     width: crab.width * Life.STEPS; height: crab.height; x: -crab.walk.step * crab.width; smooth: true; mipmap: true
                 }
+            }
+        }
+    }
+    Repeater {
+        model: coast.works ? coast.scene.buoys.length : 0
+        Canvas {
+            id: drum
+            readonly property var spot: coast.scene.buoys[index] || { x: -9999, y: 0, there: 0, title: "", text: "" }
+            readonly property var rock: Life.buoy(coast.seconds)
+            readonly property var words: [spot.text, coast.letters, width]
+            readonly property url file: Qt.resolvedUrl("looks/coast/buoy.png")
+            width: Math.round(Scene.BUOY * coast.height / 1080); height: width; smooth: true; antialiasing: true; opacity: spot.there
+            x: spot.x - width / 2 + coast.lift[0] * coast.height + rock.off[0] * coast.unit; y: spot.y - height / 2 + coast.lift[1] * coast.height + rock.off[1] * coast.unit
+            rotation: rock.turn
+            Component.onCompleted: loadImage(file)
+            onImageLoaded: requestPaint()
+            onWordsChanged: requestPaint()
+            onPaint: {
+                var ctx = getContext("2d")
+                ctx.reset()
+                if (isImageLoaded(file)) Scene.paintBuoy(ctx, spot, width, file, coast.letters)
             }
         }
     }

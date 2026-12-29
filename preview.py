@@ -34,7 +34,7 @@ def options():
     ask.add_argument("--run", action="store_true")
     ask = ask.parse_args()
     if ask.loop:
-        ask.seconds, ask.start = 49, 100
+        ask.seconds, ask.start = 49, 96
     return ask
 
 

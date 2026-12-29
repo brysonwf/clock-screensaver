@@ -25,8 +25,23 @@ Item {
         var minutes = Math.max(0, Math.round(to[0] / 60) - minute)
         return "in " + (minutes >= 60 ? Math.floor(minutes / 60) + " h " : "") + minutes % 60 + " min"
     }
+    // Prime time on the beach: from before until after low tide, while it is light. [start, end, sunrise, sunset] in minutes.
+    property int before: 150
+    property int after: 90
+    readonly property var beach: {
+        for (var i = 0; i < Table.list.length; i++) {
+            if (Table.list[i][1] || Table.list[i][0] / 60 + after <= minute) continue
+            for (var k = 0; k < Table.sun.length; k++) {
+                var rise = Math.round(Table.sun[k][0] / 60), set = Math.round(Table.sun[k][1] / 60)
+                var start = Math.max(rise, Table.list[i][0] / 60 - before), end = Math.min(set, Table.list[i][0] / 60 + after)
+                if (end - start >= 60 && end > minute) return [start, end, rise, set]
+            }
+        }
+        return null
+    }
+    function clock(minutes) { return Qt.formatTime(new Date(Math.round(minutes / 5) * 300000), "h:mm AP") }
     visible: next > 0
-    height: words.height + unit * 0.06 + basin.height
+    height: words.height + unit * 0.06 + basin.height + (beach ? strip.height + unit * 0.09 : 0)
 
     Column {
         id: words
@@ -53,7 +68,8 @@ Item {
 
     Canvas {
         id: basin
-        anchors.bottom: parent.bottom
+        anchors.top: words.bottom
+        anchors.topMargin: tides.unit * 0.06
         width: parent.width
         height: tides.unit * 0.85
         readonly property real level: tides.level
@@ -118,6 +134,38 @@ Item {
                 ctx.fillRect(0, marks[i], tides.unit * 0.05, tides.unit * 0.006)
                 ctx.fillRect(width - tides.unit * 0.05, marks[i], tides.unit * 0.05, tides.unit * 0.006)
             }
+        }
+    }
+
+    // The strip is one day from sunrise to sunset; the lit part is prime time, the small mark is now.
+    Item {
+        id: strip
+        visible: tides.beach !== null
+        anchors.bottom: parent.bottom
+        width: parent.width
+        height: tides.unit * 0.15
+        readonly property var day: tides.beach || [0, 1, 0, 1]
+        readonly property bool open: tides.minute >= day[0]
+        function at(minutes) { return (minutes - day[2]) / (day[3] - day[2]) * width }
+        Rectangle { width: parent.width; height: tides.unit * 0.04; radius: height / 2; color: tides.lit; opacity: 0.14 }
+        Rectangle {
+            x: strip.at(strip.day[0]); width: strip.at(strip.day[1]) - x
+            height: tides.unit * 0.04; radius: height / 2
+            color: tides.lit; opacity: strip.open ? 0.95 : 0.6
+        }
+        Rectangle {
+            visible: tides.minute >= strip.day[2] && tides.minute <= strip.day[3]
+            x: strip.at(tides.minute) - width / 2; y: -tides.unit * 0.015
+            width: tides.unit * 0.012; height: tides.unit * 0.07; color: tides.lit
+        }
+        Text {
+            anchors.bottom: parent.bottom
+            anchors.horizontalCenter: parent.horizontalCenter
+            readonly property bool today: new Date(strip.day[0] * 60000).getDate() === tides.now.getDate()
+            text: "BEACH " + (strip.open ? "NOW, UNTIL " : (today ? "" : Qt.formatDate(new Date(strip.day[0] * 60000), "ddd").toUpperCase() + " ")
+                  + tides.clock(strip.day[0]).slice(0, -3) + " - ") + tides.clock(strip.day[1])
+            color: tides.lit; opacity: 0.6
+            font.family: "Hack"; font.pixelSize: tides.unit * 0.055
         }
     }
 }

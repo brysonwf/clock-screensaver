@@ -24,7 +24,14 @@ Lock the screen (Meta+L) to see it. `./install.sh back` returns to the standard 
 
 shows water left of the dial that rises and sinks with the tide, under the time of the next high or low tide. STATION is the number of a
 [NOAA tide station](https://tidesandcurrents.noaa.gov/tide_predictions.html). The times up to the end of next year are fetched once; the clock itself never goes online.
+The strip below is one day from sunrise to sunset. Its lit part is prime time on the beach: from 2.5 hours before low tide until 1.5 hours after
+(`before` and `after` in `Tides.qml`, in minutes), when the sand is wide and firm. It says nothing about waves or rip currents.
 `./tides.sh off && ./install.sh` removes them.
+
+## A screen that stays on
+
+The whole picture wanders a little every minute, so nothing burns into the screen. To see the clock all night, switch off "Screen Energy Saving" in
+System Settings, Power Management.
 
 ## Change it
 

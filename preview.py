@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The clock from this folder in a window of its own; nothing is installed or changed. Called by preview.sh.
-preview.py OUT.png|OUT.mp4 [--at "2026-12-28 20:33"] [--seconds 15] [--from S] [--size 1920x1080] [--style round] [--tides FILE] [--still] [--run]
-Without --tides it shows made-up ones. --hurry 3: the camera three times as fast. --from: where in the movement to start (a crab: 45 to 70, 264 to 289). --run: play in real time for --seconds and tell the processor time."""
+preview.py OUT.png|OUT.mp4 [--at "2026-12-28 20:33"] [--seconds 15] [--from S] [--size 1920x1080] [--style round] [--travel 20] [--tides FILE] [--still] [--run]
+Without --tides it shows made-up ones. --loop: a film of 48 seconds that repeats without a jump. --from: where in the movement to start (a crab: 45 to 70, 264 to 289). --run: play in real time for --seconds and tell the processor time."""
 import argparse
 import math
 import os
@@ -25,13 +25,17 @@ def options():
     ask.add_argument("--at", default="")
     ask.add_argument("--seconds", type=float, default=15)
     ask.add_argument("--from", dest="start", type=float, default=100)
-    ask.add_argument("--hurry", type=float, default=1)
+    ask.add_argument("--loop", action="store_true")
+    ask.add_argument("--travel", type=int, default=20)
     ask.add_argument("--size", default="1920x1080")
-    ask.add_argument("--style", default="digital")
+    ask.add_argument("--style", default="shore")
     ask.add_argument("--tides", default="")
     ask.add_argument("--still", action="store_true")
     ask.add_argument("--run", action="store_true")
-    return ask.parse_args()
+    ask = ask.parse_args()
+    if ask.loop:
+        ask.seconds, ask.start = 48, 0
+    return ask
 
 
 def made_up(day):
@@ -68,7 +72,7 @@ def wait(milliseconds):
 def film(view, face, ask):
     size = f"{view.width()}x{view.height()}"
     tool = subprocess.Popen(["ffmpeg", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", size, "-r", str(FRAMES), "-i", "-",
-                             "-pix_fmt", "yuv420p", "-c:v", "libx264", "-crf", "19", "-movflags", "+faststart", ask.out], stdin=subprocess.PIPE)
+                             "-pix_fmt", "yuv420p", "-c:v", "libx264", "-crf", "17", "-preset", "slow", "-movflags", "+faststart", ask.out], stdin=subprocess.PIPE)
     for n in range(round(ask.seconds * FRAMES)):
         face.setProperty("seconds", ask.start + n / FRAMES)
         picture = view.grabWindow().convertToFormat(4)
@@ -84,7 +88,7 @@ def main():
     place, copy = folder(ask.tides, when)
     view = QQuickView()
     view.setResizeMode(QQuickView.SizeRootObjectToView)
-    view.setInitialProperties({"style": ask.style, "moving": not ask.still, "live": ask.run, "hurry": ask.hurry})
+    view.setInitialProperties({"now": when, "style": ask.style, "moving": not ask.still, "live": ask.run, "loop": 48 if ask.loop else 0, "travel": ask.travel})
     view.setSource(QUrl.fromLocalFile(os.path.join(place, "Clock.qml")))
     face = view.rootObject()
     view.resize(*map(int, ask.size.split("x")))

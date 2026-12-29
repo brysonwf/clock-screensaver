@@ -3,7 +3,8 @@
 //   tides:  [[seconds since 1970, 1 = high or 0 = low, height], ...] in order of time; the height may be missing
 //   sun:    [[sunrise, sunset], ...] in seconds since 1970; a day without them has no beach time
 //   offset: function(minutes since 1970) -> minutes the local clock is ahead of UTC at that time
-//   before, after: how many minutes around low tide the beach is good
+//   before, after: how many minutes around the tide the beach is good
+//   high: true if high tide counts instead of low; notBefore, notAfter: wanted hours as minutes of the day; all three may be missing
 // It does not matter how many tides a day has or how small they are. Times go in and out as minutes since 1970.
 .pragma library
 
@@ -41,18 +42,29 @@ function turns(place, first, last) {
     return place.tides.filter(function(t) { return t[0] >= first * 60 && t[0] <= last * 60 }).map(function(t) { return [t[0] / 60, t[1]] })
 }
 
-// Every good beach time that touches the span, in daylight around low tide, at least an hour long: [start, end] in whole five minutes.
+// Usual good times: minutes before and after the tide that counts.
+var USUAL = { low: { before: 150, after: 90 }, high: { before: 90, after: 90 } }
+var LEAST = 30      // a good time shorter than this is none
+
+// Every good beach time that touches the span, around the tide that counts, in daylight and in the wanted hours: [start, end, tide] in minutes.
 function beaches(place, first, last) {
     var found = []
-    turns(place, first - place.after, last + place.before).forEach(function(low) {
-        if (low[1]) return
+    turns(place, first - place.after, last + place.before).forEach(function(turn) {
+        if (turn[1] !== (place.high ? 1 : 0)) return
         place.sun.forEach(function(day) {
-            var start = Math.ceil(Math.max(day[0] / 60, low[0] - place.before) / 5) * 5
-            var end = Math.floor(Math.min(day[1] / 60, low[0] + place.after) / 5) * 5
-            if (end - start >= 60 && end > first && start < last) found.push([start, end])
+            var from = day[0] / 60, until = day[1] / 60, midnight = Math.floor((from + place.offset(from)) / 1440) * 1440 - place.offset(from)
+            if (place.notBefore) from = Math.max(from, midnight + place.notBefore)
+            if (place.notAfter) until = Math.min(until, midnight + place.notAfter)
+            var start = Math.ceil(Math.max(from, turn[0] - place.before) / 5) * 5
+            var end = Math.floor(Math.min(until, turn[0] + place.after) / 5) * 5
+            if (end - start >= LEAST && end > first && start < last) found.push([start, end, turn[0]])
         })
     })
     return found
+}
+// The one to count down to: once its tide has passed, the next one takes over.
+function nextBeach(place, minute) {
+    return beaches(place, minute, minute + 14400).filter(function(b) { return minute < Math.min(b[1], Math.max(b[0], b[2])) })[0] || null
 }
 
 function local(place, minute) { return new Date((minute + place.offset(minute)) * 60000) }     // read it with getUTC...
@@ -70,11 +82,14 @@ function beachLine(beach, minute) {
     if (!beach) return ""
     return minute < beach[0] ? "Beach in " + span(beach[0] - minute) : "Beach now, " + span(beach[1] - minute) + " left"
 }
+// The name of the day of a time, seen from now; empty for today.
+function day(place, when, minute) {
+    var start = local(place, when), days = Math.floor(start.getTime() / 86400000) - Math.floor(local(place, minute).getTime() / 86400000)
+    return days < 1 ? "" : days === 1 ? "tomorrow" : ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][start.getUTCDay()]
+}
 // From when to when, with the day if it is not today.
 function beachTime(place, beach, minute) {
     if (!beach) return ""
-    var start = local(place, beach[0])
-    var days = Math.floor(start.getTime() / 86400000) - Math.floor(local(place, minute).getTime() / 86400000)
-    var names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
-    return (days < 1 ? "" : (days === 1 ? "tomorrow" : names[start.getUTCDay()]) + ", ") + clock(place, beach[0]) + " to " + clock(place, beach[1])
+    var name = day(place, beach[0], minute)
+    return (name ? name + ", " : "") + clock(place, beach[0]) + " to " + clock(place, beach[1])
 }

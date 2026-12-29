@@ -1,11 +1,11 @@
 # Clock screensaver
 
-An old clock face for the KDE Plasma lock screen. It is mostly black: only the hands, the current hour and the current minutes glow.
+An old clock face for the KDE Plasma lock screen. It is mostly black: only the hands, the current hour and the minutes glow, like uranium glass.
 
-![The clock at 7:14](screenshot.png)
+![The clock at 8:14](screenshot.png)
 
-- Sixty small segments around the dial light up with the minutes, like a digital display bent into a circle.
-- A spark on the inner ring marks the seconds.
+- Sixty small segments around the dial glow softly, brightest near the minute hand.
+- Hands and hour figures are 3D pictures: tinted glass that glows from inside, set in metal frames.
 - Locking, the password field and unlocking stay KDE's own. This is a wallpaper for the lock screen, not a new lock.
 
 ## Install
@@ -23,6 +23,9 @@ Lock the screen (Meta+L) to see it. `./install.sh back` returns to the standard 
 Colors are at the top of `Clock.qml` (`lit` and `dim`). To see a change without installing it (needs `python3-pyqt5.qtquick` and `xvfb`):
 
     QT_QPA_PLATFORM=xcb xvfb-run -s "-screen 0 1920x1080x24" ./preview.py out.png
+
+The glass pictures in `glass/` come from Blender: `render/glass.py` draws them, `render/looks.py` draws all four looks (steel, smoked, uranium, brass) to compare.
+Copy the pictures of another look into `glass/` to use it.
 
 The desktop can use it too: right-click the desktop, Configure Desktop and Wallpaper, "Glow clock".
 

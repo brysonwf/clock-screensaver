@@ -1,102 +1,88 @@
-// An old clock face that glows only where the time is: the hands, the current hour and the current five minutes.
-// Everything else is barely there, so the screen stays mostly black.
+// An old clock face that glows only where the time is. Hands and hour figures are pictures of uranium glass in metal frames
+// (made by render/glass.py). Everything else is barely there, so the screen stays mostly black.
 import QtQuick 2.15
 
-Canvas {
+Rectangle {
     id: face
+    color: "black"
     property date now: new Date()
-    property color lit: "#ffb454"
-    property color dim: "#2b2722"
-
-    // The glow is costly to draw, so the dial is painted once a minute only; the seconds spark below is a separate small item.
-    readonly property int minuteOfDay: now.getHours() * 60 + now.getMinutes()
-    onMinuteOfDayChanged: requestPaint()
-    onWidthChanged: requestPaint()
-    onHeightChanged: requestPaint()
+    property color lit: "#96ff46"
+    property color dim: "#20251f"
+    readonly property real dial: Math.min(width, height) * 0.42
+    readonly property int hours: now.getHours() % 12
+    readonly property int minutes: now.getMinutes()
 
     Timer { interval: 1000; running: true; repeat: true; onTriggered: face.now = new Date() }
 
-    function glow(ctx, on, size) {
-        ctx.shadowColor = on ? lit : "transparent"
-        ctx.shadowBlur = on ? size : 0
-        ctx.fillStyle = on ? lit : dim
-        ctx.strokeStyle = on ? lit : dim
+    // One unit in the pictures is the dial's radius, 1000 pixels long.
+    component Glass: Image {
+        width: sourceSize.width * face.dial / 1000
+        height: sourceSize.height * face.dial / 1000
+        smooth: true
+        mipmap: true
+        antialiasing: true
+    }
+    component Hand: Glass {
+        property real turn: 0
+        readonly property real pivot: height / 1.3
+        x: (face.width - width) / 2
+        y: face.height / 2 - pivot
+        transform: Rotation { origin.x: width / 2; origin.y: pivot; angle: turn }
     }
 
-    // A pocket watch hand: slim stem, open ring near the tip, pointed end.
-    function hand(ctx, angle, length, width, ring) {
-        ctx.save()
-        ctx.rotate(angle)
-        ctx.lineWidth = width
-        ctx.lineCap = "round"
-        ctx.beginPath()
-        ctx.moveTo(0, length * 0.16)
-        ctx.lineTo(0, -length * 0.70 + ring)
-        ctx.stroke()
-        ctx.beginPath()
-        ctx.arc(0, -length * 0.70, ring, 0, 2 * Math.PI)
-        ctx.stroke()
-        ctx.beginPath()
-        ctx.moveTo(-width * 1.1, -length * 0.70 - ring)
-        ctx.lineTo(0, -length)
-        ctx.lineTo(width * 1.1, -length * 0.70 - ring)
-        ctx.closePath()
-        ctx.fill()
-        ctx.restore()
-    }
+    // The glow is costly to draw, so the dial is painted once a minute only; the hands are turned, not painted.
+    Canvas {
+        id: ring
+        anchors.fill: parent
+        readonly property int minuteOfDay: face.now.getHours() * 60 + face.minutes
+        onMinuteOfDayChanged: requestPaint()
+        onWidthChanged: requestPaint()
+        onHeightChanged: requestPaint()
 
-    onPaint: {
-        var ctx = getContext("2d")
-        ctx.reset()
-        ctx.fillStyle = "black"
-        ctx.fillRect(0, 0, width, height)
-        var r = Math.min(width, height) * 0.42
-        var h = now.getHours() % 12, m = now.getMinutes()
-        ctx.translate(width / 2, height / 2)
-        ctx.textAlign = "center"
-        ctx.textBaseline = "middle"
-
-        // Sixty small segments, lit up to the minute, like a digital display bent round the dial.
-        for (var i = 0; i < 60; i++) {
-            ctx.save()
-            ctx.rotate(i * Math.PI / 30)
-            glow(ctx, i <= m, r * 0.02)
-            ctx.globalAlpha = i <= m ? (i === m ? 1 : 0.55) : 1
-            var big = i % 5 === 0
-            ctx.fillRect(-r * 0.011, -r, r * 0.022, r * (big ? 0.055 : 0.032))
-            ctx.restore()
+        onPaint: {
+            var ctx = getContext("2d"), r = face.dial, m = face.minutes
+            ctx.reset()
+            ctx.translate(width / 2, height / 2)
+            ctx.textAlign = "center"
+            ctx.textBaseline = "middle"
+            // The whole ring glows a little; the segments near the minute hand are the bright ones.
+            for (var i = 0; i < 60; i++) {
+                var away = Math.min((i - m + 60) % 60, (m - i + 60) % 60)
+                ctx.save()
+                ctx.rotate(i * Math.PI / 30)
+                ctx.globalAlpha = 0.24 + 0.76 * Math.exp(-Math.pow(away / 2.6, 2))
+                ctx.fillStyle = face.lit
+                ctx.shadowColor = face.lit
+                ctx.shadowBlur = r * 0.05
+                ctx.fillRect(-r * 0.010, -r, r * 0.020, r * (i % 5 === 0 ? 0.055 : 0.032))
+                ctx.restore()
+            }
+            for (var k = 0; k < 12; k++) {
+                var x = Math.sin(k * Math.PI / 6) * r, y = -Math.cos(k * Math.PI / 6) * r
+                var on = k === Math.floor(m / 5)
+                ctx.fillStyle = on ? face.lit : face.dim
+                ctx.shadowColor = on ? face.lit : "transparent"
+                ctx.shadowBlur = on ? r * 0.04 : 0
+                ctx.font = Math.round(r * 0.07) + "px 'Hack'"
+                ctx.fillText(k === 0 ? "60" : String(k * 5), x * 0.885, y * 0.885)
+                if (k === face.hours) continue
+                ctx.fillStyle = face.dim
+                ctx.shadowColor = "transparent"
+                ctx.shadowBlur = 0
+                ctx.font = "bold " + Math.round(r * 0.21) + "px 'Liberation Serif'"
+                ctx.fillText(k === 0 ? "12" : String(k), x * 0.695, y * 0.695)
+            }
         }
-        // Minutes in small upright figures: the last full five glows.
-        for (var k = 0; k < 12; k++) {
-            var a = k * Math.PI / 6
-            glow(ctx, k === Math.floor(m / 5), r * 0.05)
-            ctx.font = Math.round(r * 0.07) + "px 'Hack'"
-            ctx.fillText(k === 0 ? "60" : String(k * 5), Math.sin(a) * r * 0.885, -Math.cos(a) * r * 0.885)
-        }
-        // Hours in large old book figures, all upright.
-        for (var n = 0; n < 12; n++) {
-            var b = n * Math.PI / 6
-            glow(ctx, n === h, r * 0.10)
-            ctx.font = "bold " + Math.round(r * 0.21) + "px 'Liberation Serif'"
-            ctx.fillText(n === 0 ? "12" : String(n), Math.sin(b) * r * 0.695, -Math.cos(b) * r * 0.695)
-        }
-        glow(ctx, false, 0)
-        ctx.lineWidth = r * 0.004
-        ctx.beginPath(); ctx.arc(0, 0, r * 0.82, 0, 2 * Math.PI); ctx.stroke()
-        ctx.beginPath(); ctx.arc(0, 0, r * 0.57, 0, 2 * Math.PI); ctx.stroke()
-
-        glow(ctx, true, r * 0.07)
-        hand(ctx, (h + m / 60) * Math.PI / 6, r * 0.52, r * 0.022, r * 0.045)
-        hand(ctx, m * Math.PI / 30, r * 0.80, r * 0.015, r * 0.032)
-        ctx.beginPath(); ctx.arc(0, 0, r * 0.032, 0, 2 * Math.PI); ctx.fill()
     }
 
-    Rectangle {
-        readonly property real dial: Math.min(face.width, face.height) * 0.42
-        readonly property real turn: face.now.getSeconds() * Math.PI / 30
-        width: dial * 0.024; height: width; radius: width / 2
-        color: face.lit
-        x: face.width / 2 + Math.sin(turn) * dial * 0.57 - width / 2
-        y: face.height / 2 - Math.cos(turn) * dial * 0.57 - height / 2
+    Glass {
+        readonly property real way: face.hours * Math.PI / 6
+        source: "glass/" + (face.hours === 0 ? 12 : face.hours) + ".png"
+        x: face.width / 2 + Math.sin(way) * face.dial * 0.695 - width / 2
+        y: face.height / 2 - Math.cos(way) * face.dial * 0.695 - height / 2
     }
+    Hand { source: "glass/hour.png"; turn: face.hours * 30 + face.minutes / 2 }
+    Hand { source: "glass/minute.png"; turn: face.minutes * 6 }
+    Hand { source: "glass/second.png"; turn: face.now.getSeconds() * 6 }
+    Glass { source: "glass/hub.png"; anchors.centerIn: parent }
 }

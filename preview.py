@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """The clock from this folder in a window of its own; nothing is installed or changed. Called by preview.sh.
 preview.py OUT.png|OUT.mp4 [--at "2026-12-28 20:33"] [--seconds 15] [--from S] [--size 1920x1080] [--style round] [--travel 20] [--tides FILE] [--still] [--run]
-Without --tides it shows made-up ones. --loop: 48 seconds at the true speed; at the join the landscape fades over within a second. --from: where in the movement to start (a crab: 45 to 70, 264 to 289). --run: play in real time for --seconds and tell the processor time."""
+Without --tides it shows made-up ones. --loop: 48 seconds at the true speed;
+at the join the landscape fades over within a second. --from: where in the movement to start (a crab: 45 to 70, 264 to 289).
+--run: play in real time for --seconds and tell the processor time."""
 import argparse
 import math
 import os
@@ -72,7 +74,8 @@ def wait(milliseconds):
 def film(view, face, ask):
     size = f"{view.width()}x{view.height()}"
     # The movement on the wave repeats after 48 seconds, only the landscape has moved on: the 49th second fades over into the first.
-    fade = ["-filter_complex", "[0]split=3[a][b][c];[a]trim=1:48,setpts=PTS-STARTPTS[mid];[b]trim=48:49,setpts=PTS-STARTPTS[end];[c]trim=0:1,setpts=PTS-STARTPTS[start];"
+    fade = ["-filter_complex",
+            "[0]split=3[a][b][c];[a]trim=1:48,setpts=PTS-STARTPTS[mid];[b]trim=48:49,setpts=PTS-STARTPTS[end];[c]trim=0:1,setpts=PTS-STARTPTS[start];"
             f"[end][start]blend=all_expr='A*(1-(N+1)/{FRAMES + 1})+B*(N+1)/{FRAMES + 1}'[join];[mid][join]concat"] if ask.loop else []
     tool = subprocess.Popen(["ffmpeg", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", size, "-r", str(FRAMES), "-i", "-", *fade,
                              "-pix_fmt", "yuv420p", "-c:v", "libx264", "-crf", "17", "-movflags", "+faststart", ask.out], stdin=subprocess.PIPE)

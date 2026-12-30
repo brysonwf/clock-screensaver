@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Renders a small ghost crab from straight above that walks sideways: one row of pictures, a full step.  crab.py OUT_FOLDER [SAMPLES]     needs bpy, numpy, pillow"""
+"""Renders a small ghost crab from straight above that walks sideways: one row of pictures, a full step.
+crab.py OUT_FOLDER [SAMPLES]     needs bpy, numpy, pillow"""
 import math
 import os
 import sys

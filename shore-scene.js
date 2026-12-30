@@ -28,7 +28,8 @@ function line(place, minute, W, H) {
 function trail(line, away) {
     var spots = [], far = 0, step = 3, from = -0.05 * line.W
     for (var x = from; x <= 1.05 * line.W; x += step) {
-        var slope = (line.y(x + 2) - line.y(x - 2)) / 4, n = 1 / Math.sqrt(1 + slope * slope), spot = { x: x + slope * n * away, y: line.y(x) - n * away, turn: Math.atan(slope) }
+        var slope = (line.y(x + 2) - line.y(x - 2)) / 4, n = 1 / Math.sqrt(1 + slope * slope), spot = {
+            x: x + slope * n * away, y: line.y(x) - n * away, turn: Math.atan(slope) }
         if (spots.length) far += Math.sqrt(Math.pow(spot.x - spots[spots.length - 1].x, 2) + Math.pow(spot.y - spots[spots.length - 1].y, 2))
         spot.far = far
         spots.push(spot)
@@ -123,7 +124,8 @@ function clockSpot(text, line, dot, u) {
     return box
 }
 
-// Draws one of the two sheets: the "sand" with the times of the beach, or the "water" with the current time. picture(name) gives something drawImage takes, or null.
+// Draws one of the two sheets: the "sand" with the times of the beach, or the "water" with the current time. picture(name) gives something drawImage takes, or
+// null.
 // bare: draw the line too, where there is no living beach whose foam is the line.
 function paint(ctx, scene, picture, letters, part, bare) {
     var line = scene.line, u = line.H / 1080, wide = 3.2 * u

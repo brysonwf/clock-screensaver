@@ -52,7 +52,8 @@ def material():
 def shell(spin, tilt, turn):
     along, around = 900, 120
     spots = [spot(-TURNS * 2 * math.pi * (1 - i / along), 2 * math.pi * j / around) for i in range(along + 1) for j in range(around)]
-    faces = [(i * around + j, i * around + (j + 1) % around, (i + 1) * around + (j + 1) % around, (i + 1) * around + j) for i in range(along) for j in range(around)]
+    faces = [(i * around + j, i * around + (j + 1) % around, (i + 1) * around + (j + 1) % around,
+            (i + 1) * around + j) for i in range(along) for j in range(around)]
     mesh = bpy.data.meshes.new("shell")
     mesh.from_pydata(spots, [], [tuple(reversed(f)) for f in faces])
     mesh.shade_smooth()
@@ -60,7 +61,8 @@ def shell(spin, tilt, turn):
     thing = bpy.data.objects.new("shell", mesh)
     bpy.context.collection.objects.link(thing)
     from mathutils import Matrix
-    thing.matrix_world = Matrix.Rotation(turn, 4, "Z") @ Matrix.Rotation(math.radians(90) + tilt, 4, "X") @ Matrix.Rotation(spin, 4, "Z") @ Matrix.Translation((0, 0, 1.4))
+    thing.matrix_world = Matrix.Rotation(turn, 4, "Z") @ Matrix.Rotation(math.radians(90) + tilt, 4, "X") @ Matrix.Rotation(spin, 4,
+            "Z") @ Matrix.Translation((0, 0, 1.4))
     bpy.context.view_layer.update()
     thing.location.z -= min((thing.matrix_world @ v.co).z for v in mesh.vertices) + 0.12      # a little sunk into the sand
     return thing

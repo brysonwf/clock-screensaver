@@ -47,14 +47,18 @@ void main() {
     vec2 p = qt_TexCoord0 * size, land2 = p / 1.5 + vec2(pan, 0.0);      // 1.5 = how near the camera is
     float along = land2.x;
     // How far below the waterline, straight across it: above 0 lies water, below 0 sand.
-    float rowx = p.x - lift.x, dots = rowx / size.x * 1024.0 - 0.5, dot0 = floor(dots), y0 = line(dot0), y1 = line(dot0 + 1.0), slope = (y1 - y0) * 1024.0 / size.x;
+    float rowx = p.x - lift.x, dots = rowx / size.x * 1024.0 - 0.5, dot0 = floor(dots), y0 = line(dot0), y1 = line(dot0 + 1.0),
+        slope = (y1 - y0) * 1024.0 / size.x;
     float d = (p.y - lift.y - mix(y0, y1, dots - dot0)) / sqrt(1.0 + slope * slope);
 
     // The wash: three trains of tongues over one calm shape.
     float slow = texture2D(foam, vec2(along * 0.15625, change.x)).g, bent = along + 0.8 * slow;
-    vec3 t1 = tongues(bent * 0.9375, wash.x, 0.115, 6.0), t2 = tongues(bent * 1.71875 + 0.37, wash.y, 0.085, 11.0), t3 = tongues(bent * 0.625 + 0.71, wash.z, 0.12, 4.0);
+    vec3 t1 = tongues(bent * 0.9375, wash.x, 0.115, 6.0), t2 = tongues(bent * 1.71875 + 0.37, wash.y, 0.085, 11.0),
+         t3 = tongues(bent * 0.625 + 0.71, wash.z, 0.12, 4.0);
     float base = d + 0.045 + (texture2D(foam, vec2(along * 0.625, 0.37)).g - 0.5) * 0.05 - 0.05;
-    float s1 = base + t1.x, s2 = base + t2.x, s3 = base + t3.x, s4 = base + 0.12 * surge.y * exp(-(rowx - surge.x) * (rowx - surge.x) * 9.0), s = max(max(s1, s4), max(s2, s3)), highest = -0.115 * max(t1.z, t3.z) * 0.9;
+    float s1 = base + t1.x, s2 = base + t2.x, s3 = base + t3.x,
+        s4 = base + 0.12 * surge.y * exp(-(rowx - surge.x) * (rowx - surge.x) * 9.0), s = max(max(s1, s4), max(s2, s3)),
+        highest = -0.115 * max(t1.z, t3.z) * 0.9;
     float run = max(t1.x, max(t2.x, t3.x)) * 8.0, speed = max(quick(s - s1, t1), max(quick(s - s2, t2), quick(s - s3, t3)));
     vec4 bits = texture2D(foam, land2 * 1.09375), fine = texture2D(foam, vec2(along * 2.34375 + 0.3, land2.y * 2.3 - 0.06 * run));
 
@@ -86,7 +90,8 @@ void main() {
     // The breaking edge: a thin line of foam, lace behind it, and its own blue light while it runs up.
     float edge = rim(s1, t1) + rim(s2, t2) + rim(s3, t3), trail = smoothstep(0.0, 0.03, s) * (1.0 - smoothstep(0.10, 0.34, base));
     float live = max(between(beach.xy, rowx), between(beach.zw, rowx)), calm = mix(FOAM_ELSEWHERE, 1.0, live);
-    color += vec3(0.44, 0.58, 0.74) * calm * (min(edge, 1.2) * (0.30 + 0.80 * fine.r) + trail * (bits.r * 0.42 + fine.r * 0.16) * (0.40 + 0.60 * min(run, 1.0)));
+    color += vec3(0.44, 0.58, 0.74) * calm * (min(edge, 1.2) * (0.30 + 0.80 * fine.r) + trail * (bits.r * 0.42 + fine.r * 0.16)
+        * (0.40 + 0.60 * min(run, 1.0)));
     color += blue * (exp(-abs(s - 0.02) * 16.0) * (0.12 + 0.55 * speed) * (0.5 + 0.5 * bits.r));
 
     // Along the good time the foam is thick, white and a little warm: bubbles close together at the edge, torn lace behind.

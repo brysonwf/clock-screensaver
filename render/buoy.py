@@ -22,7 +22,8 @@ def paint(name, color, worn, amount=0.45, streaks=(3, 3, 3)):
     made.use_nodes = True
     nodes, links = made.node_tree.nodes, made.node_tree.links
     body = nodes["Principled BSDF"]
-    where, stretch, noise, ramp, bump = (nodes.new(k) for k in ("ShaderNodeTexCoord", "ShaderNodeMapping", "ShaderNodeTexNoise", "ShaderNodeValToRGB", "ShaderNodeBump"))
+    where, stretch, noise, ramp, bump = (nodes.new(k) for k in ("ShaderNodeTexCoord", "ShaderNodeMapping", "ShaderNodeTexNoise", "ShaderNodeValToRGB",
+            "ShaderNodeBump"))
     stretch.inputs["Scale"].default_value = streaks
     noise.inputs["Scale"].default_value, noise.inputs["Detail"].default_value, noise.inputs["Roughness"].default_value = 2.0, 12, 0.7
     links.new(where.outputs["Object"], stretch.inputs[0])
